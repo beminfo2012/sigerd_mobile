@@ -21,6 +21,7 @@ import MobileNavigation from './components/MobileNavigation'
 import { ativarSincronizacaoOfflineAutomatica } from './services/SincronizacaoVistorias'
 import { OperacaoProvider } from './contexts/OperacaoContext'
 import { NotificationProvider } from './contexts/NotificationContext'
+import { TenantProvider } from './contexts/TenantContext'
 import { isRedapSubdomain, isRedapStandalonePath } from './utils/redapDomain'
 
 
@@ -82,6 +83,7 @@ const ProfileManagement = lazy(() => import('./pages/ProfileManagement'))
 const ConfiguracoesPage = lazy(() => import('./pages/Configuracoes'))
 const MrcrPage = lazy(() => import('./pages/Mrcr'))
 const GeoRescueAdminPage = lazy(() => import('./pages/GeoRescue/GeoRescueAdminPage'))
+const SuperAdminPage = lazy(() => import('./pages/SuperAdmin'))
 
 // Redap Module (Lazy)
 const RedapLayout = lazy(() => import('./pages/Redap/RedapLayout'))
@@ -361,6 +363,11 @@ const AppContent = ({
                                 <Route path="/localidades" element={
                                     <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Redap_Geral']}>
                                         <LocalidadesPage />
+                                    </ProtectedRoute>
+                                } />
+                                <Route path="/admin/clientes" element={
+                                    <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'admin', 'SuperAdmin', 'super_admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil']}>
+                                        <SuperAdminPage />
                                     </ProtectedRoute>
                                 } />
                                 <Route path="/georescue/dados" element={
@@ -971,26 +978,28 @@ function App() {
     return (
         <ErrorBoundary>
             <UserContext.Provider value={userProfile}>
-                <NotificationProvider>
-                    <Router>
-                        <AppContent
-                            isAuthenticated={isAuthenticated}
-                            userProfile={userProfile}
-                            setUserProfile={setUserProfile}
-                            activeTab={activeTab}
-                            setActiveTab={setActiveTab}
-                            handleLogout={handleLogout}
-                            handleLogin={handleLogin}
-                            AGENT_ROLES={AGENT_ROLES}
-                            HUMANITARIAN_ROLES={HUMANITARIAN_ROLES}
-                            HUMANITARIAN_FULL_ROLES={HUMANITARIAN_FULL_ROLES}
-                            REDAP_ROLES={REDAP_ROLES}
-                            isDarkMode={isDarkMode}
-                            setIsDarkMode={setIsDarkMode}
-                        />
-                    </Router>
-                </NotificationProvider>
-                <ToastContainer />
+                <TenantProvider userProfile={userProfile}>
+                    <NotificationProvider>
+                        <Router>
+                            <AppContent
+                                isAuthenticated={isAuthenticated}
+                                userProfile={userProfile}
+                                setUserProfile={setUserProfile}
+                                activeTab={activeTab}
+                                setActiveTab={setActiveTab}
+                                handleLogout={handleLogout}
+                                handleLogin={handleLogin}
+                                AGENT_ROLES={AGENT_ROLES}
+                                HUMANITARIAN_ROLES={HUMANITARIAN_ROLES}
+                                HUMANITARIAN_FULL_ROLES={HUMANITARIAN_FULL_ROLES}
+                                REDAP_ROLES={REDAP_ROLES}
+                                isDarkMode={isDarkMode}
+                                setIsDarkMode={setIsDarkMode}
+                            />
+                        </Router>
+                    </NotificationProvider>
+                    <ToastContainer />
+                </TenantProvider>
             </UserContext.Provider>
         </ErrorBoundary>
     )

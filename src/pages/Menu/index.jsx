@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { User, Settings, LogOut, Database, WifiOff, CheckCircle, RefreshCcw, X, Edit2, Save, Trash2, ShieldAlert, ArrowLeft, Users, Edit, Moon, Sun, BarChart3, Globe, History, Calendar, Shield, HeartHandshake, ClipboardList, Flame, Calculator, Activity, Map, Book, Zap, MapPin } from 'lucide-react'
+import { User, Settings, LogOut, Database, WifiOff, CheckCircle, RefreshCcw, X, Edit2, Save, Trash2, ShieldAlert, ArrowLeft, Users, Edit, Moon, Sun, BarChart3, Globe, History, Calendar, Shield, HeartHandshake, ClipboardList, Flame, Calculator, Activity, Map, Book, Zap, MapPin, Building2 } from 'lucide-react'
 import { syncPendingData, getPendingSyncCount, resetDatabase, clearLocalData, pullAllData } from '../../services/db'
 import { supabase } from '../../services/supabase'
 import SignaturePadComp from '../../components/SignaturePad'
@@ -545,6 +545,21 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                                     <div className="flex-1">
                                         <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Gerenciar Usuários</span>
                                         <span className="text-[10px] font-black text-fuchsia-500 uppercase tracking-widest leading-tight">Painel de Administração</span>
+                                    </div>
+                                </div>
+                            </button>
+
+                            <button
+                                onClick={() => navigate('/admin/clientes')}
+                                className="w-full p-5 flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
+                            >
+                                <div className="flex items-center">
+                                    <div className="p-3 bg-blue-50 dark:bg-blue-950/40 text-blue-600 rounded-2xl mr-4">
+                                        <Building2 size={22} />
+                                    </div>
+                                    <div className="flex-1">
+                                        <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Administração Multi-Tenant</span>
+                                        <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest leading-tight">Clientes, Municípios e Configurações Gerais</span>
                                     </div>
                                 </div>
                             </button>

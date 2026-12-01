@@ -1,0 +1,358 @@
+import { supabase } from './supabase';
+
+export const DEFAULT_TENANT_ID = '00000000-0000-0000-0000-000000000000';
+
+export const DEFAULT_TENANT_FALLBACK = {
+    id: DEFAULT_TENANT_ID,
+    slug: 'santa-maria-de-jetiba',
+    nome: 'Município de Santa Maria de Jetibá',
+    nome_curto: 'Santa Maria de Jetibá',
+    uf: 'ES',
+    codigo_ibge: '3204559',
+    orgao_nome: 'Coordenadoria Municipal de Proteção e Defesa Civil — COMPDEC',
+    orgao_sigla: 'COMPDEC',
+    cor_primaria: '#0B1F3A',
+    cor_secundaria: '#1A6FBF',
+    latitude_padrao: -20.0246,
+    longitude_padrao: -40.7464,
+    plano: 'COMPLETO',
+    ativo: true,
+    modulos_ativos: {
+        vistorias: true,
+        ocorrencias: true,
+        interdicoes: true,
+        noprer: true,
+        redap: true,
+        abrigos: true,
+        voluntarios: true,
+        mci: true,
+        nortis: true,
+        placon: true,
+        georescue: true,
+        bi: true,
+        alertas: true,
+        oficios: true,
+    },
+    configuracoes: {},
+};
+
+export const AVAILABLE_MODULES = [
+    { key: 'vistorias', label: 'Vistorias Técnicas', desc: 'Laudos, agenda e vistorias em campo' },
+    { key: 'ocorrencias', label: 'Ocorrências Operacionais', desc: 'Registro e acompanhamento de ocorrências' },
+    { key: 'interdicoes', label: 'Interdições e Desinterdições', desc: 'Termos e controle de imóveis interditados' },
+    { key: 'noprer', label: 'NOPRER', desc: 'Notificação Preliminar de Risco e revistorias' },
+    { key: 'redap', label: 'REDAP Setorial', desc: 'Coleta integrada de danos e prejuízos' },
+    { key: 'abrigos', label: 'Assistência Humanitária / Abrigos', desc: 'Abrigos, desalojados, doações e estoque' },
+    { key: 'voluntarios', label: 'Voluntários', desc: 'Cadastro, missões e acionamentos' },
+    { key: 'mci', label: 'MCI — Recursos', desc: 'Inventário e requisições de recursos' },
+    { key: 'nortis', label: 'NORTIS (IA & Normas)', desc: 'Base normativa e inteligência artificial' },
+    { key: 'placon', label: 'Plano de Contingência', desc: 'PLACON, órgãos, contatos e matrizes' },
+    { key: 'georescue', label: 'GeoRescue', desc: 'Monitoramento de UCs e rede elétrica' },
+    { key: 'bi', label: 'BI & Indicadores', desc: 'Painéis estratégicos e mapas de calor' },
+    { key: 'alertas', label: 'Alertas CEMADEN / INMET', desc: 'Monitoramento hidrometeorológico' },
+    { key: 'oficios', label: 'Ofícios COMPDEC', desc: 'Emissão e numeração de ofícios' },
+];
+
+export const PLANOS_TENANT = [
+    { value: 'BASICO', label: 'Básico' },
+    { value: 'PRO', label: 'Profissional' },
+    { value: 'COMPLETO', label: 'Completo (Todos os Módulos)' },
+    { value: 'ESTADUAL', label: 'Estadual / Consórcio' },
+];
+
+export const UF_LIST = [
+    'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG',
+    'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
+];
+
+export const DEFAULT_PLATFORM_SETTINGS = {
+    platform_name: 'SIGERD — Sistema Integrado de Gestão de Riscos e Desastres',
+    support_email: 'defesacivil@pmsmj.es.gov.br',
+    support_phone: '',
+    maintenance_mode: false,
+    maintenance_message: 'Sistema em manutenção programada. Voltamos em breve.',
+    global_banner_enabled: false,
+    global_banner_text: '',
+    allow_self_registration: false,
+    default_timezone: 'America/Sao_Paulo',
+    integrations: {
+        cemaden: true,
+        inmet: true,
+        open_meteo: true,
+        nortis_ia: true,
+    },
+};
+
+export const slugifyTenant = (text = '') =>
+    String(text)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60);
+
+const isTableMissingError = (error) => {
+    if (!error) return false;
+    const code = String(error.code || '');
+    const msg = String(error.message || '').toLowerCase();
+    return (
+        code === '42P01' ||
+        code === 'PGRST205' ||
+        msg.includes('could not find the table') ||
+        msg.includes('does not exist')
+    );
+};
+
+// ======================== TENANTS (CLIENTES) ========================
+
+export const listTenants = async () => {
+    try {
+        const { data, error } = await supabase
+            .from('tenants')
+            .select('*')
+            .order('created_at', { ascending: true });
+
+        if (error) {
+            if (isTableMissingError(error)) {
+                return { data: [DEFAULT_TENANT_FALLBACK], tableMissing: true };
+            }
+            throw error;
+        }
+
+        return { data: data || [], tableMissing: false };
+    } catch (err) {
+        console.error('[tenantService] Erro ao listar tenants:', err);
+        return {
+            data: [DEFAULT_TENANT_FALLBACK],
+            tableMissing: isTableMissingError(err),
+            error: err,
+        };
+    }
+};
+
+export const getTenantById = async (id) => {
+    const targetId = id || DEFAULT_TENANT_ID;
+    try {
+        const { data, error } = await supabase
+            .from('tenants')
+            .select('*')
+            .eq('id', targetId)
+            .single();
+
+        if (error) {
+            if (isTableMissingError(error)) return DEFAULT_TENANT_FALLBACK;
+            throw error;
+        }
+        return data || DEFAULT_TENANT_FALLBACK;
+    } catch (err) {
+        console.warn('[tenantService] Fallback para tenant padrão:', err?.message);
+        return DEFAULT_TENANT_FALLBACK;
+    }
+};
+
+export const createTenant = async (payload) => {
+    const nome = String(payload.nome || '').trim();
+    if (!nome) throw new Error('Informe o nome oficial do município / cliente.');
+
+    const slug = slugifyTenant(payload.slug || payload.nome_curto || nome);
+    if (!slug) throw new Error('Slug inválido para o cliente.');
+
+    const insertData = {
+        nome,
+        nome_curto: String(payload.nome_curto || nome).trim(),
+        slug,
+        uf: String(payload.uf || 'ES').toUpperCase().slice(0, 2),
+        codigo_ibge: payload.codigo_ibge ? String(payload.codigo_ibge).trim() : null,
+        cnpj: payload.cnpj ? String(payload.cnpj).trim() : null,
+        orgao_nome: payload.orgao_nome ? String(payload.orgao_nome).trim() : 'Coordenadoria Municipal de Proteção e Defesa Civil',
+        orgao_sigla: payload.orgao_sigla ? String(payload.orgao_sigla).trim().toUpperCase() : 'COMPDEC',
+        logo_prefeitura_url: payload.logo_prefeitura_url || null,
+        logo_defesa_civil_url: payload.logo_defesa_civil_url || null,
+        cor_primaria: payload.cor_primaria || '#0B1F3A',
+        cor_secundaria: payload.cor_secundaria || '#1A6FBF',
+        dominio_customizado: payload.dominio_customizado ? String(payload.dominio_customizado).trim() : null,
+        dominio_redap: payload.dominio_redap ? String(payload.dominio_redap).trim() : null,
+        email_contato: payload.email_contato ? String(payload.email_contato).trim() : null,
+        telefone_contato: payload.telefone_contato ? String(payload.telefone_contato).trim() : null,
+        endereco_sede: payload.endereco_sede ? String(payload.endereco_sede).trim() : null,
+        latitude_padrao: payload.latitude_padrao !== '' && payload.latitude_padrao != null ? Number(payload.latitude_padrao) : -20.0246,
+        longitude_padrao: payload.longitude_padrao !== '' && payload.longitude_padrao != null ? Number(payload.longitude_padrao) : -40.7464,
+        plano: payload.plano || 'COMPLETO',
+        modulos_ativos: payload.modulos_ativos || DEFAULT_TENANT_FALLBACK.modulos_ativos,
+        configuracoes: payload.configuracoes || {},
+        ativo: payload.ativo !== false,
+    };
+
+    const { data, error } = await supabase
+        .from('tenants')
+        .insert(insertData)
+        .select()
+        .single();
+
+    if (error) throw error;
+    return data;
+};
+
+export const updateTenant = async (id, payload) => {
+    const updateData = {
+        ...payload,
+        updated_at: new Date().toISOString(),
+    };
+    delete updateData.id;
+    delete updateData.created_at;
+
+    if (updateData.slug) {
+        updateData.slug = slugifyTenant(updateData.slug);
+    }
+    if (updateData.uf) {
+        updateData.uf = String(updateData.uf).toUpperCase().slice(0, 2);
+    }
+
+    const { data, error } = await supabase
+        .from('tenants')
+        .update(updateData)
+        .eq('id', id)
+        .select()
+        .single();
+
+    if (error) throw error;
+    return data;
+};
+
+export const toggleTenantActive = async (id, ativo) => {
+    if (id === DEFAULT_TENANT_ID && ativo === false) {
+        throw new Error('O município principal (Santa Maria de Jetibá) não pode ser desativado.');
+    }
+    return updateTenant(id, { ativo: Boolean(ativo) });
+};
+
+// ======================== MÉTRICAS POR TENANT ========================
+
+export const getTenantMetrics = async (tenantId) => {
+    const safeCount = async (table) => {
+        try {
+            const { count, error } = await supabase
+                .from(table)
+                .select('*', { count: 'exact', head: true })
+                .eq('tenant_id', tenantId);
+            if (error) return null;
+            return count ?? 0;
+        } catch {
+            return null;
+        }
+    };
+
+    const [usuarios, vistorias, ocorrencias, interdicoes, noprer, redap, bairros, logradouros] = await Promise.all([
+        safeCount('profiles'),
+        safeCount('vistorias'),
+        safeCount('ocorrencias_operacionais'),
+        safeCount('interdicoes'),
+        safeCount('noprer'),
+        safeCount('redap_eventos'),
+        safeCount('bairros'),
+        safeCount('logradouros'),
+    ]);
+
+    return { usuarios, vistorias, ocorrencias, interdicoes, noprer, redap, bairros, logradouros };
+};
+
+// ======================== USUÁRIOS & VÍNCULOS TENANT ========================
+
+export const listUsersWithTenants = async () => {
+    try {
+        const { data, error } = await supabase
+            .from('profiles')
+            .select('id, full_name, email, role, cargo, is_active, tenant_id, is_super_admin, created_at')
+            .order('full_name', { ascending: true });
+
+        if (error) throw error;
+        return data || [];
+    } catch (err) {
+        console.error('[tenantService] Erro ao listar usuários:', err);
+        // Fallback caso coluna tenant_id / is_super_admin ainda não exista no banco
+        try {
+            const { data } = await supabase
+                .from('profiles')
+                .select('id, full_name, email, role, cargo, is_active, created_at')
+                .order('full_name', { ascending: true });
+            return (data || []).map((u) => ({
+                ...u,
+                tenant_id: DEFAULT_TENANT_ID,
+                is_super_admin: ['admin', 'administrador'].includes(String(u.role || '').toLowerCase()),
+            }));
+        } catch {
+            return [];
+        }
+    }
+};
+
+export const updateUserTenant = async (userId, { tenant_id, is_super_admin }) => {
+    const updates = {};
+    if (tenant_id !== undefined) updates.tenant_id = tenant_id;
+    if (is_super_admin !== undefined) updates.is_super_admin = Boolean(is_super_admin);
+
+    const { data, error } = await supabase
+        .from('profiles')
+        .update(updates)
+        .eq('id', userId)
+        .select('id, full_name, email, role, cargo, is_active, tenant_id, is_super_admin')
+        .single();
+
+    if (error) throw error;
+    return data;
+};
+
+// ======================== CONFIGURAÇÕES GERAIS DA PLATAFORMA ========================
+
+export const getPlatformGeneralSettings = async () => {
+    try {
+        const { data, error } = await supabase
+            .from('system_settings')
+            .select('*')
+            .eq('key', 'platform_general')
+            .single();
+
+        if (error) {
+            if (isTableMissingError(error) || error.code === 'PGRST116') {
+                return { value: DEFAULT_PLATFORM_SETTINGS, tableMissing: isTableMissingError(error) };
+            }
+            throw error;
+        }
+
+        return {
+            value: {
+                ...DEFAULT_PLATFORM_SETTINGS,
+                ...(data?.value || {}),
+                integrations: {
+                    ...DEFAULT_PLATFORM_SETTINGS.integrations,
+                    ...(data?.value?.integrations || {}),
+                },
+            },
+            updated_at: data?.updated_at,
+            tableMissing: false,
+        };
+    } catch (err) {
+        console.warn('[tenantService] Fallback system_settings:', err?.message);
+        return { value: DEFAULT_PLATFORM_SETTINGS, tableMissing: isTableMissingError(err) };
+    }
+};
+
+export const savePlatformGeneralSettings = async (settingsValue, userId = null) => {
+    const { data, error } = await supabase
+        .from('system_settings')
+        .upsert(
+            {
+                key: 'platform_general',
+                value: settingsValue,
+                updated_by: userId || null,
+                updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'key' }
+        )
+        .select()
+        .single();
+
+    if (error) throw error;
+    return data;
+};
