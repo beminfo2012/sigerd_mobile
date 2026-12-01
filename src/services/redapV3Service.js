@@ -19,6 +19,7 @@ import {
  */
 
 const LOCAL_STORE_KEY = 'sigerd_redap_v3_fallback_v1';
+const LOCAL_USER_LINKS_KEY = 'sigerd_redap_v3_user_secretaria_links';
 
 const getLocalStore = () => {
     try {
@@ -229,7 +230,21 @@ export const getRelatorioCompleto = async (relatorioId) => {
         return {
             report,
             danos: danosRes.data || [],
-            prejuizos: prejRes.data || [],
+            prejuizos: (() => {
+                const dbPrej = (prejRes.data || []).map(p => ({
+                    ...p,
+                    tipo_prejuizo: p.tipo_prejuizo || 'PUBLICO',
+                }));
+                const hasPrivInDb = dbPrej.some(p => p.tipo_prejuizo === 'PRIVADO');
+                const backupPriv = report?.dados_complementares?.prejuizos_privados_backup;
+                if (!hasPrivInDb && Array.isArray(backupPriv) && backupPriv.length > 0) {
+                    return [
+                        ...dbPrej,
+                        ...backupPriv.map(p => ({ ...p, tipo_prejuizo: 'PRIVADO' })),
+                    ];
+                }
+                return dbPrej;
+            })(),
             equipes: eqRes.data || [],
             recursos: recRes.data || [],
             despesas: despRes.data || [],
@@ -429,14 +444,46 @@ export const saveRelatorioDraft = async (relatorioId, bundle, modelConfig = {}) 
                 descricao: d.descricao || null,
                 situacao_informacao: d.situacao_informacao || 'INFORMADO',
             })),
-            syncChildTable('redap_prejuizos', prejuizos, (p, rid) => ({
-                relatorio_id: rid,
-                servico: p.servico || 'Serviço Público',
-                valor_estimado: p.valor_estimado === '' || p.valor_estimado === undefined ? null : (p.valor_estimado === null ? null : Number(p.valor_estimado)),
-                localidade: p.localidade || null,
-                descricao: p.descricao || null,
-                situacao_informacao: p.situacao_informacao || 'INFORMADO',
-            })),
+            (async () => {
+                await supabase.from('redap_prejuizos').delete().eq('relatorio_id', relatorioId);
+                if (prejuizos.length > 0) {
+                    const rowsWithTipo = prejuizos.map(p => ({
+                        relatorio_id: relatorioId,
+                        tipo_prejuizo: p.tipo_prejuizo || 'PUBLICO',
+                        servico: p.servico || (p.tipo_prejuizo === 'PRIVADO' ? 'Setor Privado' : 'Serviço Público'),
+                        valor_estimado: p.valor_estimado === '' || p.valor_estimado === undefined ? null : (p.valor_estimado === null ? null : Number(p.valor_estimado)),
+                        localidade: p.localidade || null,
+                        descricao: p.descricao || null,
+                        situacao_informacao: p.situacao_informacao || 'INFORMADO',
+                    }));
+                    const { error: prejErr } = await supabase.from('redap_prejuizos').insert(rowsWithTipo);
+                    if (prejErr) {
+                        const msg = String(prejErr.message || '').toLowerCase();
+                        if (msg.includes('tipo_prejuizo') || msg.includes('column')) {
+                            // Fallback seguro antes da migração SQL: salva públicos na tabela e mantém privados em dados_complementares
+                            const pubRows = rowsWithTipo
+                                .filter(r => r.tipo_prejuizo !== 'PRIVADO')
+                                .map(({ tipo_prejuizo, ...rest }) => rest);
+                            if (pubRows.length > 0) {
+                                const { error: fallbackErr } = await supabase.from('redap_prejuizos').insert(pubRows);
+                                if (fallbackErr) throw fallbackErr;
+                            }
+                            const privBackup = prejuizos.filter(p => p.tipo_prejuizo === 'PRIVADO');
+                            await supabase
+                                .from('redap_relatorios')
+                                .update({
+                                    dados_complementares: {
+                                        ...(reportUpdate.dados_complementares || {}),
+                                        prejuizos_privados_backup: privBackup,
+                                    },
+                                })
+                                .eq('id', relatorioId);
+                        } else {
+                            throw prejErr;
+                        }
+                    }
+                }
+            })(),
             syncChildTable('redap_equipes', equipes, (e, rid) => ({
                 relatorio_id: rid,
                 tipo_acao: e.tipo_acao || 'Atuação Operacional',
@@ -729,9 +776,20 @@ export const generateRedapSectionWithIA = async (sectionType, { event, report, d
             descricao: d.descricao,
         })),
         prejuizos_registrados: prejuizos.map(p => ({
+            tipo: p.tipo_prejuizo || 'PUBLICO',
             servico: p.servico,
             valor_estimado: p.valor_estimado,
             descricao: p.descricao,
+        })),
+        observacoes_danos_humanos: report?.dados_complementares?.observacoes_danos_humanos || null,
+        acoes_atuacao: (report?.dados_complementares?.acoes_atuacao || []).map(a => ({
+            titulo: a.titulo,
+            status: a.status_acao,
+            localidades: a.localidades,
+            pessoas: a.pessoas,
+            equipamentos: a.equipamentos,
+            valores: a.valores,
+            descricao: a.descricao_atividade,
         })),
         atuacao_equipes: equipes.map(e => ({
             acao: e.tipo_acao,
@@ -832,4 +890,159 @@ export const getEventoConsolidado = async (eventoId, includePreview = false) => 
             totalServidores,
         },
     };
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// VÍNCULO DE USUÁRIOS × SECRETARIAS (PERMISSÃO EDITÁVEL EM TELA)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const getLocalUserLinks = () => {
+    try {
+        const raw = localStorage.getItem(LOCAL_USER_LINKS_KEY);
+        if (raw) return JSON.parse(raw);
+    } catch {
+        // ignore
+    }
+    return {}; // { [userId]: string[] }
+};
+
+const saveLocalUserLinks = (map) => {
+    try {
+        localStorage.setItem(LOCAL_USER_LINKS_KEY, JSON.stringify(map || {}));
+    } catch {
+        // ignore
+    }
+};
+
+export const listAllUsersForRedap = async () => {
+    try {
+        const { data, error } = await supabase
+            .from('profiles')
+            .select('id, full_name, email, role, cargo, is_active')
+            .order('full_name', { ascending: true });
+        if (error) throw error;
+        return (data || []).filter(u => u.is_active !== false);
+    } catch (err) {
+        console.warn('[redapV3] Erro ao listar usuários:', err?.message);
+        return [];
+    }
+};
+
+/**
+ * Retorna mapa { [userId]: string[] } com os vínculos explícitos de todos os usuários.
+ */
+export const listRedapUserLinksMap = async () => {
+    try {
+        const { data, error } = await supabase
+            .from('redap_usuario_secretaria')
+            .select('user_id, secretaria_key');
+        if (error) {
+            if (isMissingTableError(error)) return getLocalUserLinks();
+            throw error;
+        }
+        const map = {};
+        (data || []).forEach(row => {
+            if (!map[row.user_id]) map[row.user_id] = [];
+            if (!map[row.user_id].includes(row.secretaria_key)) {
+                map[row.user_id].push(row.secretaria_key);
+            }
+        });
+        return map;
+    } catch {
+        return getLocalUserLinks();
+    }
+};
+
+/**
+ * Retorna as chaves de secretarias (ex: ['Redap_ServicosUrbanos', 'Redap_Obras'])
+ * que o usuário está autorizado a preencher no REDAP.
+ * - Se houver vínculos explícitos cadastrados na tela de Vínculos, usa exatamente esses.
+ * - Caso contrário, faz fallback para o perfil (user.role) se corresponder a uma secretaria.
+ */
+export const getUserSecretariaKeys = async (user) => {
+    if (!user) return [];
+    if (isDefesaCivilRole(user.role)) {
+        return SECRETARIA_CATALOG.map(s => s.key);
+    }
+
+    const userId = user.id;
+    let explicitKeys = null;
+
+    if (userId) {
+        try {
+            const { data, error } = await supabase
+                .from('redap_usuario_secretaria')
+                .select('secretaria_key')
+                .eq('user_id', userId);
+            if (error) {
+                if (isMissingTableError(error)) {
+                    const localMap = getLocalUserLinks();
+                    if (Array.isArray(localMap[userId])) {
+                        explicitKeys = localMap[userId];
+                    }
+                }
+            } else if (Array.isArray(data) && data.length > 0) {
+                explicitKeys = data.map(r => r.secretaria_key);
+            }
+        } catch {
+            const localMap = getLocalUserLinks();
+            if (Array.isArray(localMap[userId])) {
+                explicitKeys = localMap[userId];
+            }
+        }
+    }
+
+    if (Array.isArray(explicitKeys) && explicitKeys.length > 0) {
+        return explicitKeys;
+    }
+
+    // Fallback retrocompatível: usa user.role se for uma secretaria cadastrada
+    const roleMatch = SECRETARIA_CATALOG.find(s => s.key === user.role);
+    return roleMatch ? [roleMatch.key] : (user.role ? [user.role] : []);
+};
+
+/**
+ * Salva os vínculos de secretarias de um usuário (substitui os anteriores).
+ */
+export const saveUserSecretariaLinks = async (userId, secretariaKeys = [], currentUser = null) => {
+    const cleanKeys = Array.from(new Set((secretariaKeys || []).filter(Boolean)));
+
+    try {
+        const { error: delErr } = await supabase
+            .from('redap_usuario_secretaria')
+            .delete()
+            .eq('user_id', userId);
+
+        if (delErr) {
+            if (isMissingTableError(delErr)) {
+                const map = getLocalUserLinks();
+                map[userId] = cleanKeys;
+                saveLocalUserLinks(map);
+                return cleanKeys;
+            }
+            throw delErr;
+        }
+
+        if (cleanKeys.length > 0) {
+            const rows = cleanKeys.map(k => ({
+                user_id: userId,
+                secretaria_key: k,
+                created_by: currentUser?.id || null,
+            }));
+            const { error: insErr } = await supabase
+                .from('redap_usuario_secretaria')
+                .insert(rows);
+            if (insErr) throw insErr;
+        }
+
+        // Espelha também no cache local
+        const map = getLocalUserLinks();
+        map[userId] = cleanKeys;
+        saveLocalUserLinks(map);
+
+        return cleanKeys;
+    } catch (err) {
+        console.error('[redapV3] Erro ao salvar vínculo usuário-secretaria:', err);
+        throw err;
+    }
 };

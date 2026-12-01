@@ -25,6 +25,7 @@ const RedapEventPanel = () => {
     const [loading, setLoading] = useState(true);
     const [event, setEvent] = useState(null);
     const [relatorios, setRelatorios] = useState([]);
+    const [allowedSecretarias, setAllowedSecretarias] = useState([]);
     const [showDistModal, setShowDistModal] = useState(false);
     const [selectedSecretarias, setSelectedSecretarias] = useState(['Redap_Saude', 'Redap_ServicosUrbanos']);
     const [prazoEnvio, setPrazoEnvio] = useState('');
@@ -34,13 +35,15 @@ const RedapEventPanel = () => {
     const loadData = async () => {
         setLoading(true);
         try {
-            const [events, reps] = await Promise.all([
+            const [events, reps, userSecKeys] = await Promise.all([
                 redapService.getActiveEvents(),
                 redapV3.getRelatoriosByEvento(targetEventoId),
+                redapV3.getUserSecretariaKeys(user),
             ]);
             const found = (events || []).find(e => e.id === targetEventoId);
             setEvent(found || null);
             setRelatorios(reps || []);
+            setAllowedSecretarias(userSecKeys || []);
         } catch (err) {
             console.error(err);
             toast.error('Erro', 'Não foi possível carregar o painel do evento.');
@@ -56,7 +59,7 @@ const RedapEventPanel = () => {
     const activeReports = relatorios.filter(r => r.status !== 'CANCELADO');
     const visibleReports = isDC
         ? activeReports
-        : activeReports.filter(r => r.secretaria_key === user?.role);
+        : activeReports.filter(r => allowedSecretarias.includes(r.secretaria_key));
 
     // Indicadores da Seção 10.1 do Manual
     const kpis = {

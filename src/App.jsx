@@ -91,6 +91,7 @@ const RedapReportWizard = lazy(() => import('./pages/Redap/RedapReportWizard'))
 const RedapReviewPanel = lazy(() => import('./pages/Redap/RedapReviewPanel'))
 const RedapModelsPage = lazy(() => import('./pages/Redap/RedapModelsPage'))
 const RedapIndicatorsPage = lazy(() => import('./pages/Redap/RedapIndicatorsPage'))
+const RedapUserLinksPage = lazy(() => import('./pages/Redap/RedapUserLinksPage'))
 const RedapSectorPrint = lazy(() => import('./pages/Redap/RedapSectorPrint'))
 const RedapConsolidatedPrint = lazy(() => import('./pages/Redap/RedapConsolidatedPrint'))
 
@@ -606,6 +607,13 @@ const AppContent = ({
                                     <ProtectedRoute user={userProfile} allowedRoles={REDAP_ROLES}>
                                         <RedapLayout onLogout={handleLogout}>
                                             <RedapIndicatorsPage />
+                                        </RedapLayout>
+                                    </ProtectedRoute>
+                                } />
+                                <Route path="/redap/vinculos" element={
+                                    <ProtectedRoute user={userProfile} allowedRoles={REDAP_ROLES}>
+                                        <RedapLayout onLogout={handleLogout}>
+                                            <RedapUserLinksPage />
                                         </RedapLayout>
                                     </ProtectedRoute>
                                 } />

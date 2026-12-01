@@ -21,6 +21,7 @@ const RedapPortalDashboard = () => {
     const [loading, setLoading] = useState(true);
     const [events, setEvents] = useState([]);
     const [allReports, setAllReports] = useState([]);
+    const [allowedSecretarias, setAllowedSecretarias] = useState([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [showEventModal, setShowEventModal] = useState(false);
     const [eventToDelete, setEventToDelete] = useState(null);
@@ -28,12 +29,14 @@ const RedapPortalDashboard = () => {
     const loadAll = async () => {
         setLoading(true);
         try {
-            const [evList, repList] = await Promise.all([
+            const [evList, repList, userSecKeys] = await Promise.all([
                 redapService.getActiveEvents(),
                 redapV3.getAllRelatorios(),
+                redapV3.getUserSecretariaKeys(user),
             ]);
             setEvents(evList || []);
             setAllReports(repList || []);
+            setAllowedSecretarias(userSecKeys || []);
         } catch (err) {
             console.error('[RedapPortalDashboard] load error:', err);
             toast.error('Erro', 'Não foi possível carregar os eventos REDAP.');
@@ -75,10 +78,10 @@ const RedapPortalDashboard = () => {
         }
     };
 
-    // Para Secretarias: exibe somente relatórios atribuídos à sua secretaria
+    // Para Secretarias: exibe somente relatórios atribuídos às secretarias vinculadas ao usuário
     const myReports = !isDC
         ? allReports
-            .filter(r => r.secretaria_key === user?.role && r.status !== 'CANCELADO')
+            .filter(r => allowedSecretarias.includes(r.secretaria_key) && r.status !== 'CANCELADO')
             .map(r => ({
                 ...r,
                 evento: events.find(e => e.id === r.evento_id),
@@ -197,6 +200,9 @@ const RedapPortalDashboard = () => {
                                         <h3 className="text-base font-black text-slate-900 dark:text-white leading-snug">
                                             {rep.evento?.nome_evento || 'Evento de Desastre'}
                                         </h3>
+                                        <div className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-[10px] font-black uppercase">
+                                            {rep.secretaria_nome}
+                                        </div>
                                         <p className="text-xs text-slate-500 font-semibold">
                                             {rep.evento?.cobrade || 'COBRADE não informado'} • Modelo v{rep.modelo_versao || 1}
                                         </p>

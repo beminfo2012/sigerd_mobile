@@ -145,7 +145,7 @@ const RedapConsolidatedPrint = () => {
 
                 {/* Prejuízos com Origem Setorial */}
                 <section>
-                    <h2 className="text-xs font-black uppercase text-[#0B1F3A] border-b border-slate-300 pb-1 mb-2">3. Prejuízos Econômicos Públicos ({cons.prejuizos.length})</h2>
+                    <h2 className="text-xs font-black uppercase text-[#0B1F3A] border-b border-slate-300 pb-1 mb-2">3. Prejuízos Econômicos — Públicos e Privados ({cons.prejuizos.length})</h2>
                     {cons.prejuizos.length === 0 ? (
                         <p className="text-[11px] italic text-slate-500">Nenhum prejuízo consolidado.</p>
                     ) : (
@@ -153,7 +153,8 @@ const RedapConsolidatedPrint = () => {
                             <thead>
                                 <tr className="bg-slate-100">
                                     <th className="border border-slate-300 p-1.5 text-left">Secretaria Origem</th>
-                                    <th className="border border-slate-300 p-1.5 text-left">Serviço Público</th>
+                                    <th className="border border-slate-300 p-1.5 text-center">Tipo</th>
+                                    <th className="border border-slate-300 p-1.5 text-left">Serviço / Setor</th>
                                     <th className="border border-slate-300 p-1.5 text-right">Valor Estimado</th>
                                 </tr>
                             </thead>
@@ -161,6 +162,9 @@ const RedapConsolidatedPrint = () => {
                                 {cons.prejuizos.map((p, i) => (
                                     <tr key={i}>
                                         <td className="border border-slate-300 p-1.5 font-bold">{p._origem.secretaria_nome}</td>
+                                        <td className="border border-slate-300 p-1.5 text-center font-bold">
+                                            {p.tipo_prejuizo === 'PRIVADO' ? 'Privado' : 'Público'}
+                                        </td>
                                         <td className="border border-slate-300 p-1.5">{p.servico}</td>
                                         <td className="border border-slate-300 p-1.5 text-right font-bold">{formatBRL(p.valor_estimado)}</td>
                                     </tr>

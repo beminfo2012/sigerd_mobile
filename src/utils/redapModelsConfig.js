@@ -67,6 +67,15 @@ export const SITUACAO_INFORMACAO = {
     NAO_SE_APLICA: 'NAO_SE_APLICA',
 };
 
+export const PREJUIZOS_PRIVADOS_SUGESTOES = [
+    'Agricultura (lavouras, estufas, insumos)',
+    'Pecuária (rebanhos, pastagens, instalações)',
+    'Indústria (instalações, máquinas, estoque)',
+    'Comércio (estabelecimentos, mercadorias)',
+    'Serviços Privados (turismo, transporte, oficinas)',
+    'Outros Prejuízos Econômicos Privados',
+];
+
 export const SECRETARIA_CATALOG = [
     { key: 'Redap_Saude', nome: 'Secretaria de Saúde', sigla: 'SAÚDE', piloto: true },
     { key: 'Redap_ServicosUrbanos', nome: 'Secretaria de Serviços Urbanos', sigla: 'SERV. URBANOS', piloto: true },
@@ -358,19 +367,29 @@ export const calculateReportProgress = ({
         danos.some(d => d.secao !== 'DANOS_HUMANOS');
     checks.push(hasInfra);
 
-    // 4. Prejuízos Econômicos
+    // 4. Prejuízos Econômicos (Públicos e Privados)
+    const prejPublicos = prejuizos.filter(p => (p.tipo_prejuizo || 'PUBLICO') === 'PUBLICO');
+    const prejPrivados = prejuizos.filter(p => p.tipo_prejuizo === 'PRIVADO');
     const sitPrej = comp.situacao_prejuizos;
-    const hasPrej =
+    const hasPrejPub =
         sitPrej === SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA ||
         sitPrej === SITUACAO_INFORMACAO.NAO_SE_APLICA ||
-        prejuizos.length > 0;
-    checks.push(hasPrej);
+        prejPublicos.length > 0;
+    const sitPrejPriv = comp.situacao_prejuizos_privados;
+    const hasPrejPriv =
+        sitPrejPriv === SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA ||
+        sitPrejPriv === SITUACAO_INFORMACAO.NAO_SE_APLICA ||
+        prejPrivados.length > 0;
+    checks.push(hasPrejPub);
+    checks.push(hasPrejPriv);
 
     // 5. Atuação do Órgão
     const sitAtu = comp.situacao_atuacao;
+    const acoesAtu = comp.acoes_atuacao || [];
     const hasAtu =
         sitAtu === SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA ||
         sitAtu === SITUACAO_INFORMACAO.NAO_SE_APLICA ||
+        acoesAtu.length > 0 ||
         equipes.length > 0 ||
         recursos.length > 0 ||
         despesas.length > 0;
@@ -427,24 +446,38 @@ export const validateReportForSubmission = ({
         errors.push('Registre ao menos um Dano à Infraestrutura ou marque "Não houve ocorrência" / "Não se aplica".');
     }
 
+    const prejPublicos = prejuizos.filter(p => (p.tipo_prejuizo || 'PUBLICO') === 'PUBLICO');
+    const prejPrivados = prejuizos.filter(p => p.tipo_prejuizo === 'PRIVADO');
+
     const sitPrej = comp.situacao_prejuizos;
     if (
         sitPrej !== SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA &&
         sitPrej !== SITUACAO_INFORMACAO.NAO_SE_APLICA &&
-        prejuizos.length === 0
+        prejPublicos.length === 0
     ) {
         errors.push('Registre ao menos um Prejuízo Econômico Público ou marque "Não houve ocorrência" / "Não se aplica".');
     }
 
+    const sitPrejPriv = comp.situacao_prejuizos_privados;
+    if (
+        sitPrejPriv !== SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA &&
+        sitPrejPriv !== SITUACAO_INFORMACAO.NAO_SE_APLICA &&
+        prejPrivados.length === 0
+    ) {
+        errors.push('Registre ao menos um Prejuízo Econômico Privado ou marque "Não houve ocorrência" / "Não se aplica".');
+    }
+
     const sitAtu = comp.situacao_atuacao;
+    const acoesAtu = comp.acoes_atuacao || [];
     if (
         sitAtu !== SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA &&
         sitAtu !== SITUACAO_INFORMACAO.NAO_SE_APLICA &&
+        acoesAtu.length === 0 &&
         equipes.length === 0 &&
         recursos.length === 0 &&
         despesas.length === 0
     ) {
-        errors.push('Registre a Atuação do Órgão (equipes, materiais ou despesas) ou marque "Não houve atuação" / "Não se aplica".');
+        errors.push('Registre ao menos uma Ação na Atuação do Órgão ou marque "Não houve atuação" / "Não se aplica".');
     }
 
     // Valida valores negativos

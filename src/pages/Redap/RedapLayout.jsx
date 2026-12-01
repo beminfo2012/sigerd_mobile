@@ -1,7 +1,7 @@
 import React, { useContext } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-    Shield, Calendar, Layers, BarChart3, ArrowLeft, LogOut, User
+    Shield, Calendar, Layers, BarChart3, ArrowLeft, LogOut, User, Users
 } from 'lucide-react';
 import { UserContext } from '../../App';
 import { isDefesaCivilRole } from '../../services/redapV3Service';
@@ -23,6 +23,7 @@ const RedapLayout = ({ children, onLogout }) => {
         { label: 'Eventos', path: '/redap', icon: Calendar, show: true },
         { label: 'Modelos', path: '/redap/modelos', icon: Layers, show: isDC },
         { label: 'Indicadores', path: '/redap/indicadores', icon: BarChart3, show: isDC },
+        { label: 'Vínculos', path: '/redap/vinculos', icon: Users, show: isDC },
     ].filter(i => i.show);
 
     const isActive = (path) => {
