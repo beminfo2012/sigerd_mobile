@@ -18,17 +18,9 @@ import { initDB, saveDespachoOffline, getDespachosByVistoriaId, deleteDespachoLo
 import { supabase } from '../../services/supabase';
 import { useToast } from '../../components/ToastNotification';
 import { UserContext } from '../../App';
-import bairrosDataRaw from '../../data/Bairros.json';
-import logradourosDataRaw from '../../data/nomesderuas.json';
+import { useLocalidades } from '../../hooks/useLocalidades';
 
 // CONSTANTS & OPTIONS
-const bairrosData = bairrosDataRaw;
-const logradourosData = logradourosDataRaw
-    .filter(item => item["Logradouro (Rua, Av. e etc)"])
-    .map(item => ({
-        nome: item["Logradouro (Rua, Av. e etc)"].trim(),
-        bairro: item["Bairro"] ? item["Bairro"].trim() : ""
-    }));
 const ORGAOS_OPTIONS = ['Defesa Civil', 'Bombeiros', 'SECOBR', 'Agropecuária', 'Saúde', 'Assistência Social', 'Outro'];
 const TIPO_OCORRENCIA_OPTIONS = [
     'Deslizamento de terra', 'Alagamento', 'Queda de árvore',
@@ -188,6 +180,7 @@ export default function OcorrenciasForm() {
     const navigate = useNavigate();
     const { toast } = useToast();
     const userProfile = useContext(UserContext);
+    const { bairrosRows: bairrosData, logradouros: logradourosData } = useLocalidades();
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);

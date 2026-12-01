@@ -92,6 +92,7 @@ const RedapReviewPanel = lazy(() => import('./pages/Redap/RedapReviewPanel'))
 const RedapModelsPage = lazy(() => import('./pages/Redap/RedapModelsPage'))
 const RedapIndicatorsPage = lazy(() => import('./pages/Redap/RedapIndicatorsPage'))
 const RedapUserLinksPage = lazy(() => import('./pages/Redap/RedapUserLinksPage'))
+const LocalidadesPage = lazy(() => import('./pages/Configuracoes/LocalidadesPage'))
 const RedapSectorPrint = lazy(() => import('./pages/Redap/RedapSectorPrint'))
 const RedapConsolidatedPrint = lazy(() => import('./pages/Redap/RedapConsolidatedPrint'))
 
@@ -355,6 +356,11 @@ const AppContent = ({
                                 <Route path="/configuracoes" element={
                                     <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Redap_Geral']}>
                                         <ConfiguracoesPage />
+                                    </ProtectedRoute>
+                                } />
+                                <Route path="/localidades" element={
+                                    <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Redap_Geral']}>
+                                        <LocalidadesPage />
                                     </ProtectedRoute>
                                 } />
                                 <Route path="/georescue/dados" element={

@@ -12,7 +12,7 @@ import {
 } from '../../services/shelterDb';
 import { useOperacao } from '../../contexts/OperacaoContext';
 import { toast } from '../../components/ToastNotification';
-import bairrosData from '../../data/Bairros.json';
+import { useLocalidades } from '../../hooks/useLocalidades';
 
 const TIPO_ACOLHIMENTO_OPTIONS = [
     'Casa de Parentes',
@@ -78,6 +78,7 @@ const INITIAL_FORM = {
 export default function Desalojados() {
     const navigate = useNavigate();
     const { operacaoAtiva } = useOperacao();
+    const { bairrosRows: bairrosData } = useLocalidades();
 
     const [loading, setLoading] = useState(true);
     const [records, setRecords] = useState([]);

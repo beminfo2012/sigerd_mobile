@@ -19,7 +19,7 @@ import {
 import AtuacaoOrgaoSection from './components/AtuacaoOrgaoSection';
 import { compressImage } from '../../utils/imageOptimizer';
 import { useToast } from '../../components/ToastNotification';
-import bairrosData from '../../data/Bairros.json';
+import { useLocalidades } from '../../hooks/useLocalidades';
 
 const STEPS = [
     { id: 'identificacao', label: 'Identificação' },
@@ -56,6 +56,7 @@ const RedapReportWizard = () => {
     const [anexos, setAnexos] = useState([]);
     const [pendencias, setPendencias] = useState([]);
     const [validationErrors, setValidationErrors] = useState([]);
+    const { bairros: bairrosOptions } = useLocalidades();
 
     const fileInputRef = useRef(null);
     const dirtyRef = useRef(false);
@@ -753,7 +754,7 @@ const RedapReportWizard = () => {
                                                     </div>
                                                 </div>
 
-                                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                                     <div>
                                                         <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">Qtd. Danificada</label>
                                                         <input
@@ -791,18 +792,6 @@ const RedapReportWizard = () => {
                                                             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-black text-right outline-none"
                                                         />
                                                     </div>
-                                                    <div>
-                                                        <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">Localidade / Bairro</label>
-                                                        <input
-                                                            type="text"
-                                                            list="redap-bairros-list"
-                                                            disabled={isReadOnly}
-                                                            value={d.localidade || ''}
-                                                            onChange={(e) => updateDano(d.id, 'localidade', e.target.value)}
-                                                            placeholder="Bairro / Comunidade"
-                                                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
-                                                        />
-                                                    </div>
                                                 </div>
 
                                                 <div className="flex items-end gap-2">
@@ -833,11 +822,6 @@ const RedapReportWizard = () => {
                                 </div>
                             )}
                         </div>
-                        <datalist id="redap-bairros-list">
-                            {(bairrosData || []).map((b, i) => (
-                                <option key={i} value={typeof b === 'string' ? b : (b.nome || b.Bairro || '')} />
-                            ))}
-                        </datalist>
                     </div>
                 )}
 
@@ -1119,8 +1103,8 @@ const RedapReportWizard = () => {
                         </div>
 
                         <datalist id="redap-bairros-list-prej">
-                            {(bairrosData || []).map((b, i) => (
-                                <option key={i} value={typeof b === 'string' ? b : (b.nome || b.Bairro || '')} />
+                            {bairrosOptions.map((nome, i) => (
+                                <option key={i} value={nome} />
                             ))}
                         </datalist>
                     </div>

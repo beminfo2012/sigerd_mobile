@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { getVoluntarioById, saveVoluntario, getAreasAtuacao, getProgramasVoluntariado } from '../../services/voluntariosService';
 import { useToast } from '../../components/ToastNotification';
-import bairrosDataRaw from '../../data/Bairros.json';
+import { useLocalidades } from '../../hooks/useLocalidades';
 import SearchableSelect from '../../components/SearchableSelect';
 import AreaAtuacaoModal from './AreaAtuacaoModal';
 
@@ -39,6 +39,7 @@ const VoluntarioForm = () => {
     const navigate = useNavigate();
     const { toast } = useToast();
     const [searchParams] = useSearchParams();
+    const { bairrosRows: bairrosDataRaw } = useLocalidades();
 
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);

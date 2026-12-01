@@ -26,21 +26,7 @@ import RiskAreaModal from '../../components/RiskAreaModal'
 import RichTextEditor from '../../components/Editor/RichTextEditor'
 import DocumentReferencesManager from '../../components/DocumentReferencesManager'
 import RedapLocationPickerModal from '../Redap/components/RedapLocationPickerModal'
-import bairrosDataRaw from '../../data/Bairros.json'
-import logradourosDataRaw from '../../data/nomesderuas.json'
-
-// Normalize logradouros data
-const logradourosData = logradourosDataRaw
-    .filter(item => item["Logradouro (Rua, Av. e etc)"])
-    .map(item => ({
-        nome: item["Logradouro (Rua, Av. e etc)"].trim(),
-        bairro: item["Bairro"] ? item["Bairro"].trim() : ""
-    }));
-
-const bairrosData = bairrosDataRaw
-    .filter(b => b.nome)
-    .map(b => ({ nome: b.nome.trim() }))
-    .sort((a, b) => a.nome.localeCompare(b.nome));
+import { useLocalidades } from '../../hooks/useLocalidades'
 
 
 const RISK_DATA = {
@@ -315,6 +301,7 @@ const VistoriaForm = ({ onBack, initialData = null }) => {
     const userProfile = useContext(UserContext)
     const navigate = useNavigate()
     const { toast } = useToast()
+    const { bairrosRows: bairrosData, logradouros: logradourosData } = useLocalidades()
 
     const [formData, setFormData] = useState({
         vistoriaId: '',

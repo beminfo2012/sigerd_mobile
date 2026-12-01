@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Search, MapPin, Check, Trash2 } from 'lucide-react';
-import { supabase } from '../../../services/supabase';
-import bairrosJson from '../../../data/Bairros.json';
+import { listBairrosNames } from '../../../services/localidadesService';
 
 /**
  * Modal de seleção múltipla de Bairros / Localidades.
- * Carrega da tabela de bairros do banco (quando disponível) mesclado com o cadastro oficial do município.
+ * Carrega diretamente da tabela centralizada de bairros no banco de dados (com cache/fallback automático).
  * Impede digitação livre no campo de localidade.
  */
 const BairrosMultiSelectModal = ({
@@ -33,50 +32,13 @@ const BairrosMultiSelectModal = ({
 
         const loadBairros = async () => {
             setLoading(true);
-            const names = new Set();
-
-            // 1. Base oficial local (Bairros.json)
-            (bairrosJson || []).forEach(b => {
-                const nome = typeof b === 'string' ? b : (b?.nome || b?.Bairro || b?.name || '');
-                if (nome && nome.trim()) names.add(nome.trim());
-            });
-
-            // 2. Tenta puxar da tabela de bairros / localidades cadastradas no banco
-            if (navigator.onLine) {
-                try {
-                    const { data, error } = await supabase.from('bairros').select('*').limit(500);
-                    if (!error && Array.isArray(data)) {
-                        data.forEach(row => {
-                            const nome = row?.nome || row?.bairro || row?.name || row?.localidade || '';
-                            if (nome && String(nome).trim()) names.add(String(nome).trim());
-                        });
-                    }
-                } catch {
-                    // Fallback silencioso caso tabela 'bairros' não exista no schema
+            try {
+                const names = await listBairrosNames();
+                if (active) {
+                    setBairrosList(names);
                 }
-
-                // Também inclui bairros já lançados em ocorrências / vistorias se existirem
-                try {
-                    const { data: occBairros } = await supabase
-                        .from('ocorrencias_operacionais')
-                        .select('bairro')
-                        .not('bairro', 'is', null)
-                        .limit(300);
-                    if (Array.isArray(occBairros)) {
-                        occBairros.forEach(row => {
-                            if (row?.bairro && String(row.bairro).trim()) {
-                                names.add(String(row.bairro).trim());
-                            }
-                        });
-                    }
-                } catch {
-                    // Fallback silencioso
-                }
-            }
-
-            if (active) {
-                setBairrosList(Array.from(names).sort((a, b) => a.localeCompare(b, 'pt-BR')));
-                setLoading(false);
+            } finally {
+                if (active) setLoading(false);
             }
         };
 

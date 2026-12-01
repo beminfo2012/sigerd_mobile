@@ -15,16 +15,7 @@ import { refineReportText } from '../../services/ai'
 import { useToast } from '../../components/ToastNotification'
 import ConfirmModal from '../../components/ConfirmModal'
 import ImageEditor from '../../components/ImageEditor'
-import bairrosData from '../../data/Bairros.json'
-import logradourosDataRaw from '../../data/nomesderuas.json'
-
-// Normalize logradouros data
-const logradourosData = logradourosDataRaw
-    .filter(item => item["Logradouro (Rua, Av. e etc)"])
-    .map(item => ({
-        nome: item["Logradouro (Rua, Av. e etc)"].trim(),
-        bairro: item["Bairro"] ? item["Bairro"].trim() : ""
-    }));
+import { useLocalidades } from '../../hooks/useLocalidades'
 
 
 const SearchableInput = ({
@@ -117,6 +108,7 @@ const InterdicaoForm = ({ onBack, initialData, onDesinterdicao, onEditDesinterdi
     const userProfile = useContext(UserContext)
     const { toast } = useToast()
     const navigate = useNavigate()
+    const { bairrosRows: bairrosData, logradouros: logradourosData } = useLocalidades()
     const [isNortisIAOpen, setIsNortisIAOpen] = useState(false);
     const [formData, setFormData] = useState({
         interdicaoId: '',

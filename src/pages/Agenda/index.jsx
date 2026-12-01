@@ -7,21 +7,7 @@ import { getAllVistoriasLocal, getAllAgendaLocal, saveAgendaOffline, deleteAgend
 import { toast } from '../../components/ToastNotification';
 import { format, addDays, differenceInDays, isSameDay, startOfMonth, endOfMonth, eachDayOfInterval, getDay, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import bairrosDataRaw from '../../data/Bairros.json';
-import logradourosDataRaw from '../../data/nomesderuas.json';
-
-// Normalize data for searchable inputs
-const logradourosData = logradourosDataRaw
-    .filter(item => item["Logradouro (Rua, Av. e etc)"])
-    .map(item => ({
-        nome: item["Logradouro (Rua, Av. e etc)"].trim(),
-        bairro: item["Bairro"] ? item["Bairro"].trim() : ""
-    }));
-
-const bairrosData = bairrosDataRaw
-    .filter(b => b.nome)
-    .map(b => ({ nome: b.nome.trim() }))
-    .sort((a, b) => a.nome.localeCompare(b.nome));
+import { useLocalidades } from '../../hooks/useLocalidades';
 
 const SearchableInput = ({
     label,
@@ -194,6 +180,7 @@ const getVistoriaStatus = (status, vinculado = false) => {
 
 const Agenda = () => {
     const navigate = useNavigate();
+    const { bairrosRows: bairrosData, logradouros: logradourosData } = useLocalidades();
     const [viewMode, setViewMode] = useState('painel'); // 'painel', 'lista', 'agenda'
     const [agendas, setAgendas] = useState([]);
     const [loading, setLoading] = useState(true);

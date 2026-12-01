@@ -21,6 +21,8 @@ export default function PrintLayout({
     isLoading = false,
     onPrint,
     hideHeader = false,
+    toolbarExtras = null,
+    topBanner = null,
     children
 }) {
     const [zoom, setZoom] = useState(1.0);
@@ -204,13 +206,35 @@ export default function PrintLayout({
                     </div>
 
                     <div className="flex items-center gap-3">
-                        <button onClick={() => window.close()} className="h-10 px-5 hover:bg-white/10 rounded-xl text-[10px] font-black uppercase text-white flex items-center gap-2"><X size={16} /> Fechar</button>
+                        {toolbarExtras && (
+                            <div className="hidden lg:flex items-center">
+                                {toolbarExtras}
+                            </div>
+                        )}
+                        <button
+                            onClick={() => {
+                                window.close();
+                                setTimeout(() => {
+                                    if (!window.closed && window.history.length > 1) {
+                                        window.history.back();
+                                    }
+                                }, 150);
+                            }}
+                            className="h-10 px-5 hover:bg-white/10 rounded-xl text-[10px] font-black uppercase text-white flex items-center gap-2"
+                        >
+                            <X size={16} /> Fechar
+                        </button>
                         <button onClick={handlePrintClick} className="h-10 px-6 bg-blue-600 hover:bg-blue-500 rounded-xl text-white font-black uppercase tracking-widest text-[10px] flex items-center gap-2"><Printer size={16} /> Imprimir</button>
                     </div>
                 </div>
             )}
 
             <main className={`flex flex-col items-center ${hideHeader ? '' : 'pt-20'} print:pt-0 w-full print-preview-wrapper`} style={{ '--report-zoom': zoom }}>
+                {topBanner && (
+                    <div className="no-print w-full max-w-[210mm] mb-4">
+                        {topBanner}
+                    </div>
+                )}
                 <div className={`${hideHeader ? 'w-full md:w-[210mm]' : 'w-[210mm]'} max-w-full bg-white print:shadow-none shadow-2xl min-h-[297mm] p-4 sm:p-10 print:p-0 mb-10 print:mb-0 relative print-container flex flex-col justify-between mx-auto`}>
                     <div className="relative">
                         <header className="flex flex-col items-center mb-8 border-b-4 border-[#2a5299] pb-6">

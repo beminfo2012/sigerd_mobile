@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { Printer, X, AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
+import PrintLayout from '../../components/PrintLayout';
 import * as redapService from '../../services/redapService';
 import * as redapV3 from '../../services/redapV3Service';
 import { REDAP_REPORT_STATUS, formatBRL } from '../../utils/redapModelsConfig';
@@ -34,7 +35,9 @@ const RedapConsolidatedPrint = () => {
         load(includePreview);
     }, [eventoId, includePreview]);
 
-    if (loading || !cons) return <div className="p-16 text-center text-xs font-bold">Consolidando relatórios...</div>;
+    if (loading || !cons) {
+        return <PrintLayout isLoading={true} documentTitle="REDAP Consolidado" reportTitle="Relatório Consolidado Municipal — REDAP" />;
+    }
 
     const pendentes = cons.relatoriosPendentes || [];
     const ativos = cons.relatoriosAtivos || [];
@@ -62,56 +65,55 @@ const RedapConsolidatedPrint = () => {
         return secNum;
     };
 
-    return (
-        <div className="min-h-screen bg-slate-100 print:bg-white p-6 print:p-0 text-slate-900 font-sans">
-            <style>{`@media print { .no-print { display: none !important; } @page { margin: 14mm; size: A4; } * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }`}</style>
+    const previewCheckbox = (
+        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200 cursor-pointer bg-white/5 border border-white/10 px-3 py-1.5 rounded-xl">
+            <input
+                type="checkbox"
+                checked={includePreview}
+                onChange={(e) => setIncludePreview(e.target.checked)}
+                className="rounded accent-blue-500"
+            />
+            Incluir não aprovados (Prévia)
+        </label>
+    );
 
-            {/* Barra de Controle (não sai na impressão) */}
-            <div className="no-print max-w-[210mm] mx-auto mb-3 space-y-2">
-                <div className="flex flex-wrap justify-between items-center gap-3 bg-slate-900 text-white px-5 py-3 rounded-xl">
-                    <div className="flex items-center gap-4 flex-wrap">
-                        <span className="text-xs font-black uppercase">Consolidado Municipal REDAP</span>
-                        <label className="flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
-                            <input
-                                type="checkbox"
-                                checked={includePreview}
-                                onChange={(e) => setIncludePreview(e.target.checked)}
-                                className="rounded accent-blue-500"
-                            />
-                            Incluir relatórios não aprovados (Prévia)
-                        </label>
-                    </div>
-                    <div className="flex gap-2">
-                        <button onClick={() => window.close()} className="px-3 py-1.5 rounded-lg bg-white/10 text-xs font-bold flex items-center gap-1"><X size={14} /> Fechar</button>
-                        <button onClick={() => window.print()} className="px-4 py-1.5 rounded-lg bg-emerald-600 text-xs font-black flex items-center gap-1"><Printer size={14} /> Imprimir / PDF</button>
+    const pendingBanner = (
+        <div className="space-y-2">
+            <div className="lg:hidden flex justify-center">
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 px-4 py-2 rounded-xl shadow-sm cursor-pointer">
+                    <input
+                        type="checkbox"
+                        checked={includePreview}
+                        onChange={(e) => setIncludePreview(e.target.checked)}
+                        className="rounded accent-blue-600"
+                    />
+                    Incluir relatórios não aprovados (Prévia)
+                </label>
+            </div>
+            {!includePreview && pendentes.length > 0 && (
+                <div className="bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl flex items-start gap-2.5 text-xs shadow-sm">
+                    <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600" />
+                    <div>
+                        <strong>Atenção:</strong> {pendentes.length} secretaria(s) convocada(s) ainda não foram aprovadas ({pendentes.map(p => p.secretaria_nome).join(', ')}) e não estão somadas nesta consolidação oficial.
                     </div>
                 </div>
+            )}
+        </div>
+    );
 
-                {!includePreview && pendentes.length > 0 && (
-                    <div className="bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl flex items-start gap-2.5 text-xs">
-                        <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600" />
-                        <div>
-                            <strong>Atenção:</strong> {pendentes.length} secretaria(s) convocada(s) ainda não foram aprovadas ({pendentes.map(p => p.secretaria_nome).join(', ')}) e não estão somadas nesta consolidação oficial.
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            <div className="max-w-[210mm] mx-auto bg-white p-10 print:p-0 shadow-xl print:shadow-none space-y-6 text-xs">
-                {/* Cabeçalho Oficial */}
-                <header className="border-b-2 border-[#0B1F3A] pb-4 flex items-center justify-between gap-4">
-                    <img src="/logo_defesa_civil.png" alt="Defesa Civil" className="h-14 object-contain" />
-                    <div className="text-center flex-1">
-                        <div className="text-[11px] font-bold uppercase text-slate-600">Prefeitura Municipal de Santa Maria de Jetibá — ES</div>
-                        <div className="text-sm font-black uppercase text-[#0B1F3A]">Relatório Consolidado Municipal — REDAP</div>
-                        <div className="text-[10px] font-bold text-blue-700 uppercase mt-0.5">
-                            {includePreview
-                                ? 'PRÉVIA DE CONSOLIDAÇÃO (INCLUI RELATÓRIOS NÃO APROVADOS)'
-                                : 'CONSOLIDAÇÃO OFICIAL (SOMENTE RELATÓRIOS APROVADOS)'}
-                        </div>
-                    </div>
-                    <img src="/logo_prefeitura.png" alt="Prefeitura" className="h-14 object-contain" />
-                </header>
+    return (
+        <PrintLayout
+            documentTitle={event ? `REDAP Consolidado - ${event.nome_evento}` : 'REDAP Consolidado'}
+            reportTitle="Relatório Consolidado Municipal — REDAP"
+            subtitle={
+                includePreview
+                    ? 'PRÉVIA DE CONSOLIDAÇÃO (INCLUI RELATÓRIOS NÃO APROVADOS)'
+                    : 'CONSOLIDAÇÃO OFICIAL (SOMENTE RELATÓRIOS APROVADOS)'
+            }
+            toolbarExtras={previewCheckbox}
+            topBanner={pendingBanner}
+        >
+            <div className="space-y-6 text-xs text-slate-900 font-sans">
 
                 {/* Identificação do Evento */}
                 <section>
@@ -260,8 +262,8 @@ const RedapConsolidatedPrint = () => {
                                 <tr className="bg-slate-100">
                                     <th className="border border-slate-300 p-1.5 text-left">Secretaria</th>
                                     <th className="border border-slate-300 p-1.5 text-left">Item / Categoria</th>
-                                    <th className="border border-slate-300 p-1.5 text-center w-24">Danif. / Destr.</th>
-                                    <th className="border border-slate-300 p-1.5 text-left">Localidade</th>
+                                    <th className="border border-slate-300 p-1.5 text-center w-20">Danificadas</th>
+                                    <th className="border border-slate-300 p-1.5 text-center w-20">Destruídas</th>
                                     <th className="border border-slate-300 p-1.5 text-right w-24">Valor Estimado</th>
                                 </tr>
                             </thead>
@@ -274,10 +276,12 @@ const RedapConsolidatedPrint = () => {
                                             {d.categoria && <div className="text-[9px] text-slate-500">{d.categoria}</div>}
                                             {d.descricao && <div className="text-[9px] text-slate-600 mt-0.5">{d.descricao}</div>}
                                         </td>
-                                        <td className="border border-slate-300 p-1.5 text-center">
-                                            {`${d.quantidade_danificada ?? '—'} / ${d.quantidade_destruida ?? '—'}`}
+                                        <td className="border border-slate-300 p-1.5 text-center font-bold">
+                                            {d.quantidade_danificada !== null && d.quantidade_danificada !== undefined && d.quantidade_danificada !== '' ? d.quantidade_danificada : '—'}
                                         </td>
-                                        <td className="border border-slate-300 p-1.5">{d.localidade || '—'}</td>
+                                        <td className="border border-slate-300 p-1.5 text-center font-bold">
+                                            {d.quantidade_destruida !== null && d.quantidade_destruida !== undefined && d.quantidade_destruida !== '' ? d.quantidade_destruida : '—'}
+                                        </td>
                                         <td className="border border-slate-300 p-1.5 text-right font-bold">{formatBRL(d.valor_estimado)}</td>
                                     </tr>
                                 ))}
@@ -521,7 +525,7 @@ const RedapConsolidatedPrint = () => {
                     COMPDEC / SIGERD — Santa Maria de Jetibá/ES • Consolidação Municipal REDAP • Gerado em {new Date().toLocaleString('pt-BR')}
                 </footer>
             </div>
-        </div>
+        </PrintLayout>
     );
 };
 

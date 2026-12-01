@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { Printer, X } from 'lucide-react';
+import PrintLayout from '../../components/PrintLayout';
 import * as redapService from '../../services/redapService';
 import * as redapV3 from '../../services/redapV3Service';
 import {
@@ -49,7 +49,9 @@ const RedapSectorPrint = () => {
         load();
     }, [relatorioId]);
 
-    if (loading) return <div className="p-16 text-center text-xs font-bold">Carregando documento...</div>;
+    if (loading) {
+        return <PrintLayout isLoading={true} documentTitle="REDAP Setorial" reportTitle="Relatório Setorial de Danos e Prejuízos (REDAP)" />;
+    }
     if (!bundle) return <div className="p-16 text-center text-xs font-bold text-rose-600">Relatório não encontrado.</div>;
 
     const { report, danos, prejuizos, equipes, recursos, despesas, anexos } = bundle;
@@ -89,28 +91,12 @@ const RedapSectorPrint = () => {
     const descricoesPrejPriv = prejPrivados.filter(p => p.descricao && p.descricao.trim());
 
     return (
-        <div className="min-h-screen bg-slate-100 print:bg-white p-6 print:p-0 text-slate-900 font-sans">
-            <style>{`@media print { .no-print { display: none !important; } @page { margin: 14mm; size: A4; } * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }`}</style>
-
-            <div className="no-print max-w-[210mm] mx-auto mb-4 flex justify-between items-center bg-slate-900 text-white px-5 py-3 rounded-xl">
-                <span className="text-xs font-black uppercase">Relatório Setorial REDAP — Prévia de Impressão</span>
-                <div className="flex gap-2">
-                    <button onClick={() => window.close()} className="px-3 py-1.5 rounded-lg bg-white/10 text-xs font-bold flex items-center gap-1"><X size={14} /> Fechar</button>
-                    <button onClick={() => window.print()} className="px-4 py-1.5 rounded-lg bg-blue-600 text-xs font-black flex items-center gap-1"><Printer size={14} /> Imprimir / Salvar PDF</button>
-                </div>
-            </div>
-
-            <div className="max-w-[210mm] mx-auto bg-white p-10 print:p-0 shadow-xl print:shadow-none space-y-6 text-xs">
-                {/* Cabeçalho Oficial */}
-                <header className="border-b-2 border-[#0B1F3A] pb-4 flex items-center justify-between gap-4">
-                    <img src="/logo_defesa_civil.png" alt="Defesa Civil" className="h-14 object-contain" />
-                    <div className="text-center flex-1">
-                        <div className="text-[11px] font-bold uppercase text-slate-600">Prefeitura Municipal de Santa Maria de Jetibá — ES</div>
-                        <div className="text-sm font-black uppercase text-[#0B1F3A]">Relatório Setorial de Danos e Prejuízos (REDAP)</div>
-                        <div className="text-[10px] font-bold text-blue-700 uppercase mt-0.5">{report.secretaria_nome}</div>
-                    </div>
-                    <img src="/logo_prefeitura.png" alt="Prefeitura" className="h-14 object-contain" />
-                </header>
+        <PrintLayout
+            documentTitle={`REDAP Setorial - ${report.secretaria_nome}`}
+            reportTitle="Relatório Setorial de Danos e Prejuízos (REDAP)"
+            subtitle={report.secretaria_nome}
+        >
+            <div className="space-y-6 text-xs text-slate-900 font-sans">
 
                 {/* Identificação */}
                 <section>
@@ -210,9 +196,9 @@ const RedapSectorPrint = () => {
                                 <tr className="bg-slate-100">
                                     <th className="border border-slate-300 p-1.5 text-left">Categoria</th>
                                     <th className="border border-slate-300 p-1.5 text-left">Item</th>
-                                    <th className="border border-slate-300 p-1.5 text-center">Danif. / Destr.</th>
-                                    <th className="border border-slate-300 p-1.5 text-left">Localidade</th>
-                                    <th className="border border-slate-300 p-1.5 text-right">Valor Estimado</th>
+                                    <th className="border border-slate-300 p-1.5 text-center w-24">Danificadas</th>
+                                    <th className="border border-slate-300 p-1.5 text-center w-24">Destruídas</th>
+                                    <th className="border border-slate-300 p-1.5 text-right w-28">Valor Estimado</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -223,10 +209,12 @@ const RedapSectorPrint = () => {
                                             <div className="font-bold">{d.item}</div>
                                             {d.descricao && <div className="text-[9px] text-slate-600 mt-0.5">{d.descricao}</div>}
                                         </td>
-                                        <td className="border border-slate-300 p-1.5 text-center">
-                                            {`${d.quantidade_danificada ?? '—'} / ${d.quantidade_destruida ?? '—'}`}
+                                        <td className="border border-slate-300 p-1.5 text-center font-bold">
+                                            {d.quantidade_danificada !== null && d.quantidade_danificada !== undefined && d.quantidade_danificada !== '' ? d.quantidade_danificada : '—'}
                                         </td>
-                                        <td className="border border-slate-300 p-1.5">{d.localidade || '—'}</td>
+                                        <td className="border border-slate-300 p-1.5 text-center font-bold">
+                                            {d.quantidade_destruida !== null && d.quantidade_destruida !== undefined && d.quantidade_destruida !== '' ? d.quantidade_destruida : '—'}
+                                        </td>
                                         <td className="border border-slate-300 p-1.5 text-right font-bold">{formatBRL(d.valor_estimado)}</td>
                                     </tr>
                                 ))}
@@ -573,7 +561,7 @@ const RedapSectorPrint = () => {
                     COMPDEC / SIGERD — Santa Maria de Jetibá/ES • Relatório Setorial ({report.secretaria_nome}) • Gerado em {new Date().toLocaleString('pt-BR')}
                 </footer>
             </div>
-        </div>
+        </PrintLayout>
     );
 };
 
