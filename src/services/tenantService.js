@@ -3,6 +3,34 @@ import { supabase } from './supabase';
 export const DEFAULT_TENANT_ID = '00000000-0000-0000-0000-000000000000';
 
 /**
+ * Lê de forma síncrona os dados do cliente (tenant) ativo no cache local.
+ * Usado por serviços fora da árvore React (ex: orthofotoService, cemaden, api).
+ */
+export const getActiveTenantSync = () => {
+    try {
+        const cached = localStorage.getItem('sigerd_active_tenant_v1');
+        if (cached) {
+            const parsed = JSON.parse(cached);
+            if (parsed && parsed.id) return parsed;
+        }
+    } catch {
+        // ignore
+    }
+    try {
+        const rawProfile = localStorage.getItem('userProfile');
+        if (rawProfile) {
+            const profile = JSON.parse(rawProfile);
+            if (profile?.tenant_id && profile.tenant_id !== DEFAULT_TENANT_ID) {
+                return { ...DEFAULT_TENANT_FALLBACK, id: profile.tenant_id };
+            }
+        }
+    } catch {
+        // ignore
+    }
+    return DEFAULT_TENANT_FALLBACK;
+};
+
+/**
  * Verifica estritamente se o usuário possui perfil SuperAdmin.
  * Admins comuns de um cliente NÃO têm acesso ao painel Multi-Tenant.
  */
@@ -103,6 +131,26 @@ export const slugifyTenant = (text = '') =>
         .replace(/^-+|-+$/g, '')
         .slice(0, 60);
 
+/**
+ * Busca o GeoJSON oficial do limite municipal na API de Malhas do IBGE (v3).
+ */
+export const fetchIbgeMunicipioGeojson = async (codigoIbge) => {
+    const clean = String(codigoIbge || '').replace(/\D/g, '').trim();
+    if (clean.length < 6) {
+        throw new Error('Informe um código IBGE válido (7 dígitos).');
+    }
+    const url = `https://servicodados.ibge.gov.br/api/v3/malhas/municipios/${clean}?formato=application/vnd.geo+json`;
+    const res = await fetch(url);
+    if (!res.ok) {
+        throw new Error(`IBGE retornou status ${res.status} para o código ${clean}.`);
+    }
+    const geojson = await res.json();
+    if (!geojson || (!geojson.features && !geojson.geometry && geojson.type !== 'FeatureCollection' && geojson.type !== 'Feature')) {
+        throw new Error('GeoJSON inválido retornado pelo IBGE.');
+    }
+    return geojson;
+};
+
 const isTableMissingError = (error) => {
     if (!error) return false;
     const code = String(error.code || '');
@@ -192,6 +240,8 @@ export const createTenant = async (payload) => {
         plano: payload.plano || 'COMPLETO',
         modulos_ativos: payload.modulos_ativos || DEFAULT_TENANT_FALLBACK.modulos_ativos,
         configuracoes: payload.configuracoes || {},
+        limite_municipal_geojson: payload.limite_municipal_geojson || null,
+        estacoes_ana: Array.isArray(payload.estacoes_ana) ? payload.estacoes_ana : [],
         ativo: payload.ativo !== false,
     };
 

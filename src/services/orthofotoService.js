@@ -1,22 +1,33 @@
 import { supabase } from './supabase';
+import { DEFAULT_TENANT_ID, getActiveTenantSync } from './tenantService';
 
 export const ORTOFOTOS_API_URL = 'https://orto-smj.vercel.app/api/layers';
 export const ORTOFOTOS_API_KEY = '7f32cd5f-98a7-ae07-a93a-20752a63e762';
 
-const STORAGE_PREFS_KEY = 'sigerd_orthofotos_preferences';
-const STORAGE_CACHE_KEY = 'sigerd_orthofotos_api_cache';
-const STORAGE_CUSTOM_KEY = 'sigerd_orthofotos_custom';
-
 const BUCKET = 'orthofotos';
-const STORAGE_PATH_PREFIX = 'global/';
 const TABLE = 'sigerd_orthofotos';
 
+const getTenantScopedKeys = () => {
+    const tenant = getActiveTenantSync();
+    const tid = tenant?.id || DEFAULT_TENANT_ID;
+    return {
+        tenant,
+        tenantId: tid,
+        isSmj: tid === DEFAULT_TENANT_ID,
+        prefsKey: `sigerd_orthofotos_preferences_${tid}`,
+        cacheKey: `sigerd_orthofotos_api_cache_${tid}`,
+        customKey: `sigerd_orthofotos_custom_${tid}`,
+        storagePrefix: tid === DEFAULT_TENANT_ID ? 'global/' : `tenants/${tid}/`,
+    };
+};
+
 /**
- * Lê as preferências do usuário salvas localmente (ativo e opacidade de cada camada)
+ * Lê as preferências do usuário salvas localmente (ativo e opacidade de cada camada) para o cliente ativo
  */
 export const getOrthofotoPreferences = () => {
+    const { prefsKey } = getTenantScopedKeys();
     try {
-        const raw = localStorage.getItem(STORAGE_PREFS_KEY);
+        const raw = localStorage.getItem(prefsKey);
         return raw ? JSON.parse(raw) : {};
     } catch {
         return {};
@@ -24,13 +35,14 @@ export const getOrthofotoPreferences = () => {
 };
 
 /**
- * Salva as preferências de uma camada (ativo e/ou opacidade)
+ * Salva as preferências de uma camada (ativo e/ou opacidade) para o cliente ativo
  */
 export const saveOrthofotoPreference = (id, updates) => {
+    const { prefsKey } = getTenantScopedKeys();
     try {
         const current = getOrthofotoPreferences();
         current[id] = { ...current[id], ...updates };
-        localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(current));
+        localStorage.setItem(prefsKey, JSON.stringify(current));
         window.dispatchEvent(new CustomEvent('orthofotos-updated'));
         return current[id];
     } catch (e) {
@@ -39,15 +51,25 @@ export const saveOrthofotoPreference = (id, updates) => {
 };
 
 /**
- * Busca o catálogo da API oficial de ortofotos (https://orto-smj.vercel.app/api/layers)
+ * Busca o catálogo da API de ortofotos do cliente ativo.
+ * A API de SMJ (orto-smj.vercel.app) só é consultada para Santa Maria de Jetibá
+ * ou se outro cliente possuir `configuracoes.orthofotos_api_url` configurado.
  */
 export const fetchOrtofotosFromApi = async () => {
+    const { tenant, isSmj, cacheKey } = getTenantScopedKeys();
+    const customApiUrl = tenant?.configuracoes?.orthofotos_api_url || '';
+    const customApiKey = tenant?.configuracoes?.orthofotos_api_key || '';
+
+    const targetUrl = isSmj ? ORTOFOTOS_API_URL : customApiUrl;
+    const targetKey = isSmj ? ORTOFOTOS_API_KEY : customApiKey;
+
+    if (!targetUrl) {
+        return [];
+    }
+
     try {
-        const res = await fetch(ORTOFOTOS_API_URL, {
-            headers: {
-                'x-api-key': ORTOFOTOS_API_KEY
-            }
-        });
+        const headers = targetKey ? { 'x-api-key': targetKey } : {};
+        const res = await fetch(targetUrl, { headers });
 
         if (!res.ok) {
             throw new Error(`API de Ortofotos retornou status ${res.status}`);
@@ -55,14 +77,14 @@ export const fetchOrtofotosFromApi = async () => {
 
         const json = await res.json();
         if (json && Array.isArray(json.data)) {
-            localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(json.data));
+            localStorage.setItem(cacheKey, JSON.stringify(json.data));
             return json.data;
         }
         return [];
     } catch (err) {
         console.warn('[orthofotoService] Falha ao consultar API remota de ortofotos, tentando cache local:', err);
         try {
-            const cached = localStorage.getItem(STORAGE_CACHE_KEY);
+            const cached = localStorage.getItem(cacheKey);
             if (cached) return JSON.parse(cached);
         } catch {}
         return [];
@@ -70,10 +92,11 @@ export const fetchOrtofotosFromApi = async () => {
 };
 
 /**
- * Lista todas as orthofotos mesclando API oficial, preferências locais e camadas personalizadas
+ * Lista todas as orthofotos do cliente ativo (API do cliente + camadas no Supabase + custom locais)
  * @returns {Promise<Array>}
  */
 export const listOrthofotos = async () => {
+    const { tenantId, cacheKey, customKey } = getTenantScopedKeys();
     const prefs = getOrthofotoPreferences();
     let apiLayers = [];
 
@@ -83,15 +106,13 @@ export const listOrthofotos = async () => {
         console.warn('[orthofotoService] Erro ao listar da API:', e);
     }
 
-    // Se a API estiver sem retorno e não houver cache
     if (apiLayers.length === 0) {
         try {
-            const cached = localStorage.getItem(STORAGE_CACHE_KEY);
+            const cached = localStorage.getItem(cacheKey);
             if (cached) apiLayers = JSON.parse(cached);
         } catch {}
     }
 
-    // Formata camadas da API oficial
     const formattedApiLayers = apiLayers.map(layer => {
         const pref = prefs[layer.id] || {};
         return {
@@ -110,19 +131,20 @@ export const listOrthofotos = async () => {
         };
     });
 
-    // Camadas customizadas locais
+    // Camadas customizadas locais do cliente
     let customLayers = [];
     try {
-        const rawCustom = localStorage.getItem(STORAGE_CUSTOM_KEY);
+        const rawCustom = localStorage.getItem(customKey);
         if (rawCustom) customLayers = JSON.parse(rawCustom);
     } catch {}
 
-    // Opcionalmente tenta consultar supabase se existir
+    // Camadas salvas no Supabase filtradas pelo tenant_id do cliente ativo
     let supabaseLayers = [];
     try {
         const { data, error } = await supabase
             .from(TABLE)
             .select('*')
+            .eq('tenant_id', tenantId)
             .order('created_at', { ascending: false });
         if (!error && data) {
             supabaseLayers = data.map(o => ({
@@ -132,27 +154,27 @@ export const listOrthofotos = async () => {
         }
     } catch {}
 
-    return [...formattedApiLayers, ...customLayers, ...supabaseLayers];
+    return [...formattedApiLayers, ...supabaseLayers, ...customLayers];
 };
 
 /**
  * Atualiza os metadados ou preferências de uma orthofoto.
- * @param {string} id 
- * @param {object} updates 
  */
 export const updateOrthofoto = async (id, updates) => {
-    // 1. Se for camada da API Oficial, salva preferências localmente
+    const { customKey } = getTenantScopedKeys();
+
+    // 1. Preferências locais (para camadas da API)
     saveOrthofotoPreference(id, updates);
 
     // 2. Atualiza camadas customizadas locais se pertencer a elas
     try {
-        const rawCustom = localStorage.getItem(STORAGE_CUSTOM_KEY);
+        const rawCustom = localStorage.getItem(customKey);
         if (rawCustom) {
             const list = JSON.parse(rawCustom);
             const idx = list.findIndex(l => l.id === id);
             if (idx >= 0) {
                 list[idx] = { ...list[idx], ...updates };
-                localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(list));
+                localStorage.setItem(customKey, JSON.stringify(list));
                 window.dispatchEvent(new CustomEvent('orthofotos-updated'));
                 return list[idx];
             }
@@ -172,7 +194,7 @@ export const updateOrthofoto = async (id, updates) => {
             .select()
             .single();
         if (data) {
-            return { ...data, bounds: data.bounds ? JSON.parse(data.bounds) : null };
+            return { ...data, bounds: data.bounds ? (typeof data.bounds === 'string' ? JSON.parse(data.bounds) : data.bounds) : null };
         }
     } catch {}
 
@@ -181,27 +203,24 @@ export const updateOrthofoto = async (id, updates) => {
 
 /**
  * Remove uma orthofoto customizada ou desativa camada da API
- * @param {object} orthofoto 
  */
 export const deleteOrthofoto = async (orthofoto) => {
+    const { customKey } = getTenantScopedKeys();
+
     if (orthofoto.isApiLayer) {
-        // Para camadas da API, removemos suas preferências e marcamos como inativa
         saveOrthofotoPreference(orthofoto.id, { ativo: false });
         return true;
     }
 
-    // Camada customizada local
     try {
-        const rawCustom = localStorage.getItem(STORAGE_CUSTOM_KEY);
+        const rawCustom = localStorage.getItem(customKey);
         if (rawCustom) {
             const list = JSON.parse(rawCustom).filter(l => l.id !== orthofoto.id);
-            localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(list));
+            localStorage.setItem(customKey, JSON.stringify(list));
             window.dispatchEvent(new CustomEvent('orthofotos-updated'));
-            return true;
         }
     } catch {}
 
-    // Supabase
     try {
         if (orthofoto.storage_path) {
             await supabase.storage.from(BUCKET).remove([orthofoto.storage_path]);
@@ -213,9 +232,38 @@ export const deleteOrthofoto = async (orthofoto) => {
 };
 
 /**
- * Registra uma camada de tiles (XYZ) externa personalizada.
+ * Registra uma camada de tiles (XYZ) externa personalizada vinculada ao cliente ativo.
  */
 export const registerTilesLayer = async (metadata = {}) => {
+    const { tenantId, customKey } = getTenantScopedKeys();
+
+    const dbPayload = {
+        nome: metadata.nome,
+        descricao: metadata.descricao || '',
+        url: metadata.url,
+        tipo: 'TILES',
+        bounds: metadata.bounds ? JSON.stringify(metadata.bounds) : null,
+        opacidade: metadata.opacidade ?? 0.75,
+        ativo: true,
+        tenant_id: tenantId,
+    };
+
+    try {
+        const { data, error } = await supabase
+            .from(TABLE)
+            .insert(dbPayload)
+            .select()
+            .single();
+
+        if (!error && data) {
+            window.dispatchEvent(new CustomEvent('orthofotos-updated'));
+            return {
+                ...data,
+                bounds: data.bounds ? (typeof data.bounds === 'string' ? JSON.parse(data.bounds) : data.bounds) : null,
+            };
+        }
+    } catch {}
+
     const newLayer = {
         id: 'custom_' + Date.now(),
         nome: metadata.nome,
@@ -225,14 +273,15 @@ export const registerTilesLayer = async (metadata = {}) => {
         bounds: metadata.bounds || null,
         opacidade: metadata.opacidade ?? 0.75,
         ativo: true,
+        tenant_id: tenantId,
         created_at: new Date().toISOString()
     };
 
     try {
-        const rawCustom = localStorage.getItem(STORAGE_CUSTOM_KEY);
+        const rawCustom = localStorage.getItem(customKey);
         const list = rawCustom ? JSON.parse(rawCustom) : [];
         list.push(newLayer);
-        localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(list));
+        localStorage.setItem(customKey, JSON.stringify(list));
         window.dispatchEvent(new CustomEvent('orthofotos-updated'));
     } catch (e) {
         console.error('Erro ao salvar camada personalizada:', e);
@@ -255,7 +304,8 @@ export const uploadOrthofoto = async (file, metadata = {}) => {
 };
 
 export const uploadFileToStorage = async (file) => {
-    const fileName = `${STORAGE_PATH_PREFIX}${Date.now()}_${file.name.replace(/\s+/g, '_')}`;
+    const { storagePrefix } = getTenantScopedKeys();
+    const fileName = `${storagePrefix}${Date.now()}_${file.name.replace(/\s+/g, '_')}`;
     try {
         const { error } = await supabase.storage.from(BUCKET).upload(fileName, file, { cacheControl: '3600', upsert: false });
         if (error) throw error;

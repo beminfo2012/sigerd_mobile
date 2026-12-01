@@ -4,6 +4,8 @@ import { ArrowLeft, RefreshCw, Share2, CloudRain, Calendar, AlertTriangle, Waves
 import { ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Legend, ResponsiveContainer, Tooltip, AreaChart, Area } from 'recharts'
 import { saveManualReading, getManualReadings } from '../../services/db'
 import { STATION_METADATA } from '../../services/cemaden'
+import { DEFAULT_TENANT_ID } from '../../services/tenantService'
+import { useTenant } from '../../contexts/TenantContext'
 import { sharePluviometricReport } from '../../utils/pluviometricShareUtils'
 import { MapContainer, TileLayer, useMap, useMapEvents, Marker, GeoJSON } from 'react-leaflet'
 import L from 'leaflet'
@@ -206,8 +208,11 @@ const Pluviometros = ({ hideHeader = false }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [showControlsPopover, setShowControlsPopover] = useState(false);
     
+    const { tenant } = useTenant();
+    const isSmjTenant = !tenant?.id || tenant.id === DEFAULT_TENANT_ID;
+
     // Table Filters
-    const [cityFilter, setCityFilter] = useState('santa ma');
+    const [cityFilter, setCityFilter] = useState('');
     const [nameFilter, setNameFilter] = useState('');
 
     const chartsRef = useRef(null);
@@ -216,11 +221,15 @@ const Pluviometros = ({ hideHeader = false }) => {
 
     useEffect(() => {
         fetchData();
-        fetch('/bacias_hidrograficas.geojson')
-            .then(r => r.json())
-            .then(d => setBaciasData(d))
-            .catch(e => console.warn('[Bacias] Falha ao carregar JSON:', e));
-    }, []);
+        if (isSmjTenant) {
+            fetch('/bacias_hidrograficas.geojson')
+                .then(r => r.json())
+                .then(d => setBaciasData(d))
+                .catch(e => console.warn('[Bacias] Falha ao carregar JSON:', e));
+        } else {
+            setBaciasData(null);
+        }
+    }, [tenant?.id, tenant?.codigo_ibge, tenant?.uf]);
 
     // Set first station as default for charts once loaded
     useEffect(() => {
@@ -265,14 +274,22 @@ const Pluviometros = ({ hideHeader = false }) => {
                 acc96hr: manualAcc96h,
                 level: 0,
                 flow: 0,
-                lat: manualMeta.lat || -20.0406,
-                lng: manualMeta.lon || -40.7456,
+                lat: tenant?.latitude_padrao ?? manualMeta.lat ?? -20.0406,
+                lng: tenant?.longitude_padrao ?? manualMeta.lon ?? -40.7456,
                 lastUpdate: lastManualDate,
                 isManual: true
             };
 
-            // 2. Fetch Automatic Data
-            const res = await fetch('/api/pluviometros').catch(() => null);
+            // 2. Fetch Automatic Data (dinâmico por IBGE/UF/Município + estações ANA do cliente logado)
+            const pluvParams = new URLSearchParams({
+                ibge: tenant?.codigo_ibge || '3204559',
+                uf: tenant?.uf || 'ES',
+                municipio: tenant?.nome_curto || tenant?.nome || 'Santa Maria de Jetibá',
+            });
+            if (Array.isArray(tenant?.estacoes_ana) && tenant.estacoes_ana.length > 0) {
+                pluvParams.set('ana_stations', JSON.stringify(tenant.estacoes_ana));
+            }
+            const res = await fetch(`/api/pluviometros?${pluvParams.toString()}`).catch(() => null);
             let apiData = [];
             if (res && res.ok) {
                 const rawData = await res.json();

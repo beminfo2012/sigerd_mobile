@@ -19,6 +19,7 @@ import HeatmapLayer from '../../components/HeatmapLayer'
 import OrthofotsLayer from '../../components/OrthofotsLayer'
 import { BILinkFooter } from '../../components/dashboard/BILinkFooter'
 import { APP_VERSION } from '../../version'
+import { getActiveTenantSync } from '../../services/tenantService'
 
 
 const createCustomPin = (color) => {
@@ -1077,7 +1078,7 @@ const TV_ClimateCenter = ({ rainfall, weather, getWeatherIcon, limiteSMJ, bacias
                         <span className="text-xl lg:text-2xl xl:text-3xl 3xl:text-5xl 4xl:text-6xl tv:text-7xl">{getWeatherIcon(weather?.current?.code)}</span>
                         <div>
                             <span className="text-base lg:text-lg xl:text-xl 3xl:text-3xl 4xl:text-4xl tv:text-5xl font-black text-slate-800 tabular-nums leading-none block">{Math.round(weather?.current?.temp || 0)}°C</span>
-                            <span className="text-[7px] lg:text-[8px] xl:text-[9px] 3xl:text-sm 4xl:text-base font-bold text-slate-400 uppercase tracking-widest">Santa Maria de Jetibá</span>
+                            <span className="text-[7px] lg:text-[8px] xl:text-[9px] 3xl:text-sm 4xl:text-base font-bold text-slate-400 uppercase tracking-widest">{getActiveTenantSync()?.nome_curto || getActiveTenantSync()?.nome || 'Santa Maria de Jetibá'}</span>
                         </div>
                     </div>
                     <span className="text-[7px] lg:text-[8px] xl:text-[9px] 3xl:text-sm 4xl:text-base font-black uppercase tracking-widest border border-slate-200 px-2 py-0.5 lg:px-3 lg:py-1 3xl:px-5 3xl:py-2 rounded-full bg-slate-50 text-slate-500">Previsão Local</span>
@@ -1840,7 +1841,7 @@ const MobileDashboardView = ({
                                     <span className="text-4xl sm:text-5xl font-black text-slate-900 dark:text-slate-100 tabular-nums">{Math.round(weather.current.temp || 0)}</span>
                                     <span className="text-2xl font-bold text-slate-400 dark:text-slate-500">°C</span>
                                 </div>
-                                <div className="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">Santa Maria de Jetibá</div>
+                                <div className="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">{getActiveTenantSync()?.nome_curto || getActiveTenantSync()?.nome || 'Santa Maria de Jetibá'}</div>
                             </div>
                         </div>
                         <div className="flex flex-col gap-2.5">
@@ -1886,7 +1887,7 @@ const MobileDashboardView = ({
                         <div className="flex justify-between items-center mb-5">
                             <div className="flex flex-col">
                                 <h2 className="text-lg font-bold text-[#0a1e3f] dark:text-gray-100 tracking-tight">Indicadores Operacionais</h2>
-                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-[1px] mt-0.5">Santa Maria de Jetibá</span>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-[1px] mt-0.5">{getActiveTenantSync()?.nome_curto || getActiveTenantSync()?.nome || 'Santa Maria de Jetibá'}</span>
                             </div>
                             <button
                                 onClick={handleSync}
@@ -3049,7 +3050,7 @@ const WebViewDashboardView = ({
             <footer className="pt-3 pb-2 px-8 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center bg-white dark:bg-slate-900 mt-auto shrink-0">
                 <div className="flex flex-col justify-center gap-0.5">
                     <span className="text-sm font-black text-slate-800 dark:text-slate-100 leading-none">SIGERD WEB INTERFACE</span>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase leading-none">Prefeitura Municipal de Santa Maria de Jetibá</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase leading-none">Prefeitura Municipal de {getActiveTenantSync()?.nome_curto || getActiveTenantSync()?.nome || 'Santa Maria de Jetibá'}</span>
                 </div>
                 <div className="flex items-center">
                     <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest leading-none mt-1">Version {APP_VERSION}</span>
@@ -3284,7 +3285,13 @@ const Dashboard = () => {
                 rainRaw: manualAcc24h,
             }
 
-            const res = await fetch('/api/pluviometros').catch(() => null)
+            const activeTenantPluv = getActiveTenantSync()
+            const pluvQuery = new URLSearchParams({
+                ibge: activeTenantPluv?.codigo_ibge || '3204559',
+                uf: activeTenantPluv?.uf || 'ES',
+                municipio: activeTenantPluv?.nome_curto || activeTenantPluv?.nome || 'Santa Maria de Jetibá',
+            })
+            const res = await fetch(`/api/pluviometros?${pluvQuery.toString()}`).catch(() => null)
             let apiData = []
             if (res && res.ok) {
                 apiData = await res.json()

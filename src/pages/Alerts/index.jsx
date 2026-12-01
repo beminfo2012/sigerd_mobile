@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, Upload, MessageCircle, Copy, Check, ShieldAlert } from 'lucide-react'
 import { toJpeg } from 'html-to-image'
 import { supabase } from '../../services/supabase'
+import { useTenant } from '../../contexts/TenantContext'
 
 // Componente isolado da Arte para garantir consistência entre Preview e Exportação
-const AlertArt = ({ format, severity, alertType, startDate, endDate, risks, instructionsList, mapImage, severityColor }) => {
+const AlertArt = ({ format, severity, alertType, startDate, endDate, risks, instructionsList, mapImage, severityColor, municipioNome = 'Santa Maria de Jetibá', municipioUf = 'ES' }) => {
     return (
         <div style={{
             width: format === 'stories' ? '360px' : '500px',
@@ -54,7 +55,7 @@ const AlertArt = ({ format, severity, alertType, startDate, endDate, risks, inst
                     margin: '0 0 12px 0',
                     textTransform: 'uppercase'
                 }}>
-                    SANTA MARIA DE JETIBÁ
+                    {municipioNome}{municipioUf ? ` — ${municipioUf}` : ''}
                 </h2>
                 <div style={{
                     display: 'inline-flex',
@@ -201,17 +202,28 @@ const Alerts = () => {
 - Em caso de situação de inundação, ou similar, proteja seus pertences da água envoltos em sacos plásticos.
 - Obtenha mais informações junto à Defesa Civil (telefone 199) e ao Corpo de Bombeiros (telefone 193).`)
 
+    const { tenant } = useTenant()
+    const municipioNome = tenant?.nome_curto || tenant?.nome || 'Santa Maria de Jetibá'
+    const municipioUf = tenant?.uf || 'ES'
+    const codigoIbge = tenant?.codigo_ibge || '3204559'
+    const telefoneEmergencia = tenant?.telefone_contato || '199'
+
     const artRef = useRef(null) // Referência apenas para visualização
     const exportRef = useRef(null) // Referência oculta para exportação fiel
 
     useEffect(() => {
         fetchAlerts()
-    }, [])
+    }, [tenant?.id, codigoIbge])
 
     const fetchAlerts = async () => {
         setLoading(true)
         try {
-            const resp = await fetch('/api/inmet').catch(() => null)
+            const queryParams = new URLSearchParams({
+                ibge: codigoIbge,
+                tenant_id: tenant?.id || '00000000-0000-0000-0000-000000000000',
+            }).toString()
+
+            const resp = await fetch(`/api/inmet?${queryParams}`).catch(() => null)
             let data = []
             if (resp && resp.ok) {
                 data = await resp.json()
@@ -220,7 +232,7 @@ const Alerts = () => {
 
             // Fallback to production cached API if local is empty/blocked
             if (validAlerts.length === 0) {
-                const prodResp = await fetch('https://sigerd-mobile.vercel.app/api/inmet').catch(() => null)
+                const prodResp = await fetch(`https://sigerd-mobile.vercel.app/api/inmet?${queryParams}`).catch(() => null)
                 if (prodResp && prodResp.ok) {
                     const prodData = await prodResp.json()
                     if (Array.isArray(prodData) && prodData.length > 0) {
@@ -229,13 +241,14 @@ const Alerts = () => {
                 }
             }
 
-            // Fallback to database query if APIs are empty
+            // Fallback to database query if APIs are empty (filtrado pelo tenant atual via RLS/eq)
             if (validAlerts.length === 0) {
                 try {
                     const nowIso = new Date().toISOString()
                     const { data: dbAlerts } = await supabase
                         .from('alertas_inmet')
                         .select('*')
+                        .eq('tenant_id', tenant?.id || '00000000-0000-0000-0000-000000000000')
                         .gte('fim', nowIso)
                         .lte('inicio', nowIso)
                         .order('inicio', { ascending: false })
@@ -368,8 +381,8 @@ const Alerts = () => {
             `🏁 *Fim:* ${endDate}\n\n` +
             `⚡ *Riscos Potenciais:*\n${waRisks}\n\n` +
             `📝 *Instruções:*\n${waInstructions}\n\n` +
-            `📞 *Emergência:* 27 99771-2022\n` +
-            `🏘️ Defesa Civil - Santa Maria de Jetibá`
+            `📞 *Emergência:* ${telefoneEmergencia}\n` +
+            `🏘️ Defesa Civil - ${municipioNome}`
 
         // 2. Download the image first
         await downloadImage()
@@ -591,6 +604,8 @@ const Alerts = () => {
                             severity={severity}
                             alertType={alertType}
                             startDate={startDate}
+                            municipioNome={municipioNome}
+                            municipioUf={municipioUf}
                             endDate={endDate}
                             risks={risks}
                             instructionsList={instructionsList}
@@ -609,6 +624,8 @@ const Alerts = () => {
                         severity={severity}
                         alertType={alertType}
                         startDate={startDate}
+                        municipioNome={municipioNome}
+                        municipioUf={municipioUf}
                         endDate={endDate}
                         risks={risks}
                         instructionsList={instructionsList}

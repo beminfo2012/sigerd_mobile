@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { getActiveTenantSync } from './tenantService'
 import { getRemoteVistoriasCache, saveRemoteVistoriasCache, getAllVistoriasLocal, getAllInterdicoesLocal } from './db'
 import { getOcorrenciasLocal } from './ocorrenciasDb'
 
@@ -176,6 +177,12 @@ const processLocalidadeBreakdown = (list) => {
 export const api = {
     async getDashboardData() {
         try {
+            const activeTenant = getActiveTenantSync();
+            const inmetQuery = new URLSearchParams({
+                ibge: activeTenant?.codigo_ibge || '3204559',
+                tenant_id: activeTenant?.id || '00000000-0000-0000-0000-000000000000',
+            }).toString();
+
             // 1. Fetch data from Supabase in parallel with extended limits
             const [remoteVistorias, remoteOcorrencias, remoteInterdicoes, remoteDesinterdicoes, localVistorias, localOcorrencias, localInterdicoes, inmetResp] = await Promise.all([
                 navigator.onLine ? supabase.from('vistorias')
@@ -195,7 +202,7 @@ export const api = {
                 getAllVistoriasLocal().catch(() => []),
                 getOcorrenciasLocal().catch(() => []),
                 getAllInterdicoesLocal().catch(() => []),
-                fetch('/api/inmet').catch(() => null)
+                fetch(`/api/inmet?${inmetQuery}`).catch(() => null)
             ]);
 
             // 2. Process Vistorias (Supabase is source of truth when online)
@@ -274,7 +281,7 @@ export const api = {
                 }
                 // If local API is empty, fetch from production cached API
                 if (inmetAlerts.length === 0) {
-                    const prodResp = await fetch('https://sigerd-mobile.vercel.app/api/inmet').catch(() => null);
+                    const prodResp = await fetch(`https://sigerd-mobile.vercel.app/api/inmet?${inmetQuery}`).catch(() => null);
                     if (prodResp && prodResp.ok) {
                         const alerts = await prodResp.json();
                         inmetAlerts = Array.isArray(alerts) ? alerts : [];

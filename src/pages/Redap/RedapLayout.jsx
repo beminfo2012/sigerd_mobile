@@ -4,6 +4,7 @@ import {
     Shield, Calendar, Layers, BarChart3, ArrowLeft, LogOut, User, Users
 } from 'lucide-react';
 import { UserContext } from '../../App';
+import { useTenant } from '../../contexts/TenantContext';
 import { isDefesaCivilRole } from '../../services/redapV3Service';
 import { SECRETARIA_CATALOG } from '../../utils/redapModelsConfig';
 import { getMainSigerdUrl } from '../../utils/redapDomain';
@@ -12,6 +13,9 @@ const RedapLayout = ({ children, onLogout }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const user = useContext(UserContext);
+    const { tenant } = useTenant();
+    const municipioLabel = `${tenant?.nome_curto || tenant?.nome || 'Santa Maria de Jetibá'}/${tenant?.uf || 'ES'}`;
+    const orgaoSigla = tenant?.orgao_sigla || 'COMPDEC';
     const isDC = isDefesaCivilRole(user?.role);
 
     const secInfo = SECRETARIA_CATALOG.find(s => s.key === user?.role);
@@ -75,7 +79,7 @@ const RedapLayout = ({ children, onLogout }) => {
                                 </span>
                             </div>
                             <p className="text-[10px] text-slate-300 font-semibold hidden sm:block">
-                                Coleta Integrada de Danos e Prejuízos — Santa Maria de Jetibá/ES
+                                Coleta Integrada de Danos e Prejuízos — {municipioLabel}
                             </p>
                         </div>
                     </div>
@@ -169,7 +173,7 @@ const RedapLayout = ({ children, onLogout }) => {
 
             {/* Subtle Footer */}
             <footer className="border-t border-slate-200 dark:border-slate-800 py-4 text-center text-[11px] text-slate-400 font-medium">
-                COMPDEC • Santa Maria de Jetibá/ES — Módulo REDAP (Coleta Setorial Integrada)
+                {orgaoSigla} • {municipioLabel} — Módulo REDAP (Coleta Setorial Integrada)
             </footer>
         </div>
     );

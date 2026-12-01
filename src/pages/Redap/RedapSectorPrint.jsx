@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import PrintLayout from '../../components/PrintLayout';
+import { getActiveTenantSync } from '../../services/tenantService';
 import * as redapService from '../../services/redapService';
 import * as redapV3 from '../../services/redapV3Service';
 import {
@@ -558,7 +559,7 @@ const RedapSectorPrint = () => {
                 )}
 
                 <footer className="border-t border-slate-300 pt-3 text-center text-[9px] text-slate-500">
-                    COMPDEC / SIGERD — Santa Maria de Jetibá/ES • Relatório Setorial ({report.secretaria_nome}) • Gerado em {new Date().toLocaleString('pt-BR')}
+                    {getActiveTenantSync()?.orgao_sigla || 'COMPDEC'} / SIGERD — {getActiveTenantSync()?.nome_curto || 'Santa Maria de Jetibá'}/{getActiveTenantSync()?.uf || 'ES'} • Relatório Setorial ({report.secretaria_nome}) • Gerado em {new Date().toLocaleString('pt-BR')}
                 </footer>
             </div>
         </PrintLayout>

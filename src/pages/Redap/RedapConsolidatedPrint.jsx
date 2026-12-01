@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
 import PrintLayout from '../../components/PrintLayout';
+import { getActiveTenantSync } from '../../services/tenantService';
 import * as redapService from '../../services/redapService';
 import * as redapV3 from '../../services/redapV3Service';
 import { REDAP_REPORT_STATUS, formatBRL } from '../../utils/redapModelsConfig';
@@ -522,7 +523,7 @@ const RedapConsolidatedPrint = () => {
                 )}
 
                 <footer className="border-t border-slate-300 pt-3 text-center text-[9px] text-slate-500">
-                    COMPDEC / SIGERD — Santa Maria de Jetibá/ES • Consolidação Municipal REDAP • Gerado em {new Date().toLocaleString('pt-BR')}
+                    {getActiveTenantSync()?.orgao_sigla || 'COMPDEC'} / SIGERD — {getActiveTenantSync()?.nome_curto || 'Santa Maria de Jetibá'}/{getActiveTenantSync()?.uf || 'ES'} • Consolidação Municipal REDAP • Gerado em {new Date().toLocaleString('pt-BR')}
                 </footer>
             </div>
         </PrintLayout>

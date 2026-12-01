@@ -7,7 +7,8 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 export default async function handler(request, response) {
     const targetUrl = 'https://apiprevmet3.inmet.gov.br/avisos/ativos';
-    const targetGeocode = "3204559"; // Santa Maria de Jetibá
+    const targetGeocode = String(request.query?.ibge || '3204559').trim();
+    const tenantId = String(request.query?.tenant_id || '00000000-0000-0000-0000-000000000000').trim();
 
     try {
         const apiResponse = await fetch(targetUrl, {
@@ -80,7 +81,7 @@ export default async function handler(request, response) {
         if (uniqueAlerts.length > 0) {
             try {
                 const upsertData = uniqueAlerts.map(a => ({
-                    id: String(a.id),
+                    id: targetGeocode === '3204559' ? String(a.id) : `${targetGeocode}_${a.id}`,
                     tipo: a.tipo || a.descricao || 'Meteorológico',
                     severidade: a.severidade || 'ALERTA',
                     inicio: a.inicio,
@@ -89,6 +90,7 @@ export default async function handler(request, response) {
                     instrucoes: Array.isArray(a.instrucoes) ? a.instrucoes.join('\n') : (a.instrucoes || ''),
                     msg: a.msg || '',
                     descricao: a.descricao || a.tipo || '',
+                    tenant_id: tenantId,
                     atualizado_em: new Date().toISOString()
                 }));
 

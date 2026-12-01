@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Printer, X, ZoomIn, ZoomOut, RotateCcw, FileText } from 'lucide-react';
 import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from '../utils/reportLogos';
+import { useTenant } from '../contexts/TenantContext';
 
 /**
  * PrintLayout Component
@@ -26,6 +27,9 @@ export default function PrintLayout({
     children
 }) {
     const [zoom, setZoom] = useState(1.0);
+    const { tenant } = useTenant();
+    const municipioNome = (tenant?.nome_curto || tenant?.nome || 'Santa Maria de Jetibá').toUpperCase();
+    const orgaoNome = (tenant?.orgao_nome || 'COORDENADORIA MUNICIPAL DE PROTEÇÃO E DEFESA CIVIL').toUpperCase();
 
     const handleZoomIn = () => setZoom(prev => Math.min(1.5, prev + 0.1));
     const handleZoomOut = () => setZoom(prev => Math.max(0.5, prev - 0.1));
@@ -243,8 +247,8 @@ export default function PrintLayout({
                                     <img src={LOGO_DEFESA_CIVIL} alt="Defesa Civil" className="h-[85px] w-auto object-contain" />
                                 </div>
                                 <div className="text-center flex-1 px-4">
-                                    <h3 className="text-slate-900 font-extrabold text-sm uppercase leading-tight">PREFEITURA MUNICIPAL DE<br />SANTA MARIA DE JETIBÁ</h3>
-                                    <p className="text-slate-600 text-[10px] uppercase font-bold tracking-widest mt-1">COORDENADORIA MUNICIPAL DE PROTEÇÃO E DEFESA CIVIL</p>
+                                    <h3 className="text-slate-900 font-extrabold text-sm uppercase leading-tight">PREFEITURA MUNICIPAL DE<br />{municipioNome}</h3>
+                                    <p className="text-slate-600 text-[10px] uppercase font-bold tracking-widest mt-1">{orgaoNome}</p>
                                 </div>
                                 <div className="w-[100px] flex items-center justify-center text-right">
                                     <img src={LOGO_SIGERD} alt="SIGERD" className="h-[85px] w-auto object-contain" />

@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import {
     ArrowLeft, Building2, Users, Settings, Plus, Search, Pencil, Check, X,
     Copy, RefreshCw, ShieldCheck, Globe, Loader2, AlertTriangle, Power,
-    BarChart3, Layers, MapPin, Palette, Save, CheckCircle2, UserPlus
+    BarChart3, Layers, MapPin, Palette, Save, CheckCircle2, UserPlus,
+    Upload, Trash2, CloudRain, Map as MapIcon
 } from 'lucide-react';
 import { UserContext } from '../../App';
 import { useTenant } from '../../contexts/TenantContext';
@@ -17,6 +18,7 @@ import {
     UF_LIST,
     DEFAULT_PLATFORM_SETTINGS,
     slugifyTenant,
+    fetchIbgeMunicipioGeojson,
     listTenants,
     createTenant,
     updateTenant,
@@ -51,6 +53,47 @@ const EMPTY_TENANT_FORM = {
     plano: 'COMPLETO',
     ativo: true,
     modulos_ativos: { ...DEFAULT_TENANT_FALLBACK.modulos_ativos },
+    limite_municipal_geojson: null,
+    estacoes_ana: [],
+};
+
+const parseKmlPolygonsToGeojson = (xmlText) => {
+    const parser = new DOMParser();
+    const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
+    const polygons = xmlDoc.querySelectorAll('Polygon');
+    const features = [];
+
+    polygons.forEach((poly, idx) => {
+        const coordsText = poly.querySelector('coordinates')?.textContent?.trim();
+        if (!coordsText) return;
+        const ring = coordsText
+            .split(/\s+/)
+            .map((line) => {
+                const parts = line.split(',');
+                const lng = Number(parts[0]);
+                const lat = Number(parts[1]);
+                return [lng, lat];
+            })
+            .filter((c) => !Number.isNaN(c[0]) && !Number.isNaN(c[1]));
+
+        if (ring.length >= 3) {
+            const first = ring[0];
+            const last = ring[ring.length - 1];
+            if (first[0] !== last[0] || first[1] !== last[1]) {
+                ring.push([...first]);
+            }
+            features.push({
+                type: 'Feature',
+                properties: { id: idx + 1 },
+                geometry: { type: 'Polygon', coordinates: [ring] },
+            });
+        }
+    });
+
+    if (features.length === 0) {
+        throw new Error('Nenhum polígono encontrado no arquivo KML.');
+    }
+    return { type: 'FeatureCollection', features };
 };
 
 const SuperAdminPage = () => {
@@ -67,6 +110,8 @@ const SuperAdminPage = () => {
     const [tenantSearch, setTenantSearch] = useState('');
     const [tenantModal, setTenantModal] = useState({ open: false, editing: null, form: EMPTY_TENANT_FORM });
     const [savingTenant, setSavingTenant] = useState(false);
+    const [loadingIbgeLimite, setLoadingIbgeLimite] = useState(false);
+    const [newAnaStation, setNewAnaStation] = useState({ id: '', name: '', type: 'pluviometric' });
 
     // Métricas modal
     const [metricsModal, setMetricsModal] = useState({ open: false, tenant: null, loading: false, data: null });
@@ -195,6 +240,8 @@ const SuperAdminPage = () => {
                     ...DEFAULT_TENANT_FALLBACK.modulos_ativos,
                     ...(t.modulos_ativos || {}),
                 },
+                limite_municipal_geojson: t.limite_municipal_geojson || null,
+                estacoes_ana: Array.isArray(t.estacoes_ana) ? t.estacoes_ana : [],
             },
         });
     };
@@ -228,6 +275,68 @@ const SuperAdminPage = () => {
                 },
             },
         }));
+    };
+
+    const handleFetchIbgeBoundary = async () => {
+        const ibge = tenantModal.form.codigo_ibge;
+        if (!ibge || String(ibge).replace(/\D/g, '').length < 6) {
+            toast.error('Informe primeiro o Código IBGE do município (7 dígitos).');
+            return;
+        }
+        setLoadingIbgeLimite(true);
+        try {
+            const geojson = await fetchIbgeMunicipioGeojson(ibge);
+            updateFormField('limite_municipal_geojson', geojson);
+            toast.success('Limite territorial oficial carregado da API do IBGE!');
+        } catch (err) {
+            toast.error(err.message || 'Erro ao buscar limite territorial no IBGE.');
+        } finally {
+            setLoadingIbgeLimite(false);
+        }
+    };
+
+    const handleUploadBoundaryFile = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            const text = await file.text();
+            let geojson;
+            if (file.name.toLowerCase().endsWith('.kml')) {
+                geojson = parseKmlPolygonsToGeojson(text);
+            } else {
+                geojson = JSON.parse(text);
+                if (!geojson || (!geojson.features && !geojson.geometry)) {
+                    throw new Error('Arquivo JSON não é um GeoJSON válido.');
+                }
+            }
+            updateFormField('limite_municipal_geojson', geojson);
+            toast.success(`Limite territorial importado de "${file.name}"!`);
+        } catch (err) {
+            toast.error(err.message || 'Erro ao ler arquivo de limite municipal.');
+        } finally {
+            e.target.value = '';
+        }
+    };
+
+    const handleAddAnaStation = () => {
+        const id = newAnaStation.id.trim();
+        const name = newAnaStation.name.trim();
+        if (!id || !name) {
+            toast.error('Informe o código e o nome da estação ANA.');
+            return;
+        }
+        const current = Array.isArray(tenantModal.form.estacoes_ana) ? tenantModal.form.estacoes_ana : [];
+        if (current.some((s) => String(s.id) === id)) {
+            toast.error('Estação ANA já adicionada.');
+            return;
+        }
+        updateFormField('estacoes_ana', [...current, { id, name, type: newAnaStation.type }]);
+        setNewAnaStation({ id: '', name: '', type: 'pluviometric' });
+    };
+
+    const handleRemoveAnaStation = (stationId) => {
+        const current = Array.isArray(tenantModal.form.estacoes_ana) ? tenantModal.form.estacoes_ana : [];
+        updateFormField('estacoes_ana', current.filter((s) => String(s.id) !== String(stationId)));
     };
 
     const handleSaveTenant = async (e) => {
@@ -1153,6 +1262,116 @@ const SuperAdminPage = () => {
                                         />
                                     </div>
                                 </div>
+                            </div>
+
+                            {/* Limite Territorial Municipal (GeoJSON / KML) */}
+                            <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <div className="flex items-center justify-between flex-wrap gap-2">
+                                    <h4 className="text-[11px] font-black uppercase tracking-widest text-amber-600 flex items-center gap-1.5">
+                                        <MapIcon size={14} /> Limite Territorial Municipal (GeoJSON / KML)
+                                    </h4>
+                                    {tenantModal.form.limite_municipal_geojson && (
+                                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-black">
+                                            ✓ Limite configurado ({tenantModal.form.limite_municipal_geojson.features?.length || 1} feição)
+                                        </span>
+                                    )}
+                                </div>
+
+                                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                                        Exibido nos mapas operacionais do município. Você pode buscar automaticamente da <strong>API oficial do IBGE</strong> (usando o Código IBGE acima) ou importar um arquivo <strong>.geojson / .kml</strong>.
+                                    </p>
+                                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                        <button
+                                            type="button"
+                                            onClick={handleFetchIbgeBoundary}
+                                            disabled={loadingIbgeLimite}
+                                            className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+                                        >
+                                            {loadingIbgeLimite ? <Loader2 size={13} className="animate-spin" /> : <Globe size={13} />}
+                                            Buscar do IBGE
+                                        </button>
+                                        <label className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer hover:bg-slate-100">
+                                            <Upload size={13} /> Importar GeoJSON/KML
+                                            <input
+                                                type="file"
+                                                accept=".geojson,.json,.kml"
+                                                onChange={handleUploadBoundaryFile}
+                                                className="hidden"
+                                            />
+                                        </label>
+                                        {tenantModal.form.limite_municipal_geojson && (
+                                            <button
+                                                type="button"
+                                                onClick={() => updateFormField('limite_municipal_geojson', null)}
+                                                className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200"
+                                                title="Remover limite"
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Estações ANA (opcional) */}
+                            <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <h4 className="text-[11px] font-black uppercase tracking-widest text-cyan-600 flex items-center gap-1.5">
+                                    <CloudRain size={14} /> Estações Pluviométricas / Fluviométricas ANA (Opcional)
+                                </h4>
+                                <p className="text-[11px] text-slate-500">
+                                    Os pluviômetros do <strong>CEMADEN</strong> são carregados automaticamente pelo <strong>Código IBGE + UF</strong>. Adicione abaixo estações da <strong>ANA</strong> caso este município possua monitoramento hidrometeorológico da ANA.
+                                </p>
+                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                    <input
+                                        type="text"
+                                        value={newAnaStation.id}
+                                        onChange={(e) => setNewAnaStation((p) => ({ ...p, id: e.target.value }))}
+                                        placeholder="Código ANA (ex: 57115000)"
+                                        className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono outline-none"
+                                    />
+                                    <input
+                                        type="text"
+                                        value={newAnaStation.name}
+                                        onChange={(e) => setNewAnaStation((p) => ({ ...p, name: e.target.value }))}
+                                        placeholder="Nome da estação (ex: Rio Santa Joana)"
+                                        className="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold outline-none"
+                                    />
+                                    <select
+                                        value={newAnaStation.type}
+                                        onChange={(e) => setNewAnaStation((p) => ({ ...p, type: e.target.value }))}
+                                        className="sm:col-span-2 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold outline-none"
+                                    >
+                                        <option value="pluviometric">Pluv.</option>
+                                        <option value="fluviometric">Fluv.</option>
+                                    </select>
+                                    <button
+                                        type="button"
+                                        onClick={handleAddAnaStation}
+                                        className="sm:col-span-2 px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-black flex items-center justify-center gap-1"
+                                    >
+                                        <Plus size={14} /> Add
+                                    </button>
+                                </div>
+                                {Array.isArray(tenantModal.form.estacoes_ana) && tenantModal.form.estacoes_ana.length > 0 && (
+                                    <div className="flex flex-wrap gap-2">
+                                        {tenantModal.form.estacoes_ana.map((st) => (
+                                            <span
+                                                key={st.id}
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cyan-50 dark:bg-cyan-900/30 border border-cyan-200 dark:border-cyan-800 text-[11px] font-bold text-cyan-800 dark:text-cyan-200"
+                                            >
+                                                <span className="font-mono text-[10px]">{st.id}</span> • {st.name} ({st.type === 'fluviometric' ? 'Fluv.' : 'Pluv.'})
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveAnaStation(st.id)}
+                                                    className="text-rose-500 hover:text-rose-700 ml-1"
+                                                >
+                                                    <X size={12} />
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Módulos Ativos */}

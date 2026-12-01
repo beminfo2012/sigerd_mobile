@@ -13,6 +13,19 @@ export default async function handler(request, response) {
         return;
     }
 
+    const reqQuery = request.query || {};
+    const targetIbge = String(reqQuery.ibge || '3204559').trim();
+    const targetUf = String(reqQuery.uf || 'ES').trim().toUpperCase();
+    const targetMunicipio = String(reqQuery.municipio || (targetIbge === '3204559' ? 'Santa Maria de Jetibá' : '')).trim();
+    const isSmj = targetIbge === '3204559';
+
+    const normalizeText = (str) =>
+        String(str || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .trim();
+
     // Helper: format date as dd/mm/yyyy for ANA SOAP API
     const fmtBR = (d) => {
         const dd = String(d.getDate()).padStart(2, '0');
@@ -36,12 +49,12 @@ export default async function handler(request, response) {
 
     // --- FETCH CEMADEN ---
     const fetchCemaden = async () => {
-        const url = "https://resources.cemaden.gov.br/graficos/interativo/getJson2.php?uf=ES";
+        const url = `https://resources.cemaden.gov.br/graficos/interativo/getJson2.php?uf=${encodeURIComponent(targetUf)}`;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 10000); // 10s timeout
 
         try {
-            console.log(`[CEMADEN] Fetching...`);
+            console.log(`[CEMADEN] Fetching UF=${targetUf} IBGE=${targetIbge}...`);
             const apiResponse = await fetch(url, { signal: controller.signal });
             clearTimeout(timeout);
 
@@ -50,16 +63,34 @@ export default async function handler(request, response) {
             }
 
             const data = await apiResponse.json();
+            const normTargetCity = normalizeText(targetMunicipio);
 
-            // Filter for Santa Maria de Jetibá
-            const cityData = data.filter(s =>
-                s.cidade && s.cidade.toLowerCase().includes("maria de jetib")
-            );
+            // Filtra prioritariamente pelo código IBGE (codibge, codestacao ou idestacao) e fallback pelo nome normalizado
+            const cityData = (Array.isArray(data) ? data : []).filter(s => {
+                const stIbge = String(s.codibge || s.cod_ibge || '').trim();
+                const stCode = String(s.codestacao || '').trim();
+                const stId = String(s.idestacao || '').trim();
+                if (
+                    targetIbge &&
+                    (stIbge === targetIbge || stCode.startsWith(targetIbge) || stId.startsWith(targetIbge))
+                ) {
+                    return true;
+                }
+                if (normTargetCity && s.cidade) {
+                    const normCidade = normalizeText(s.cidade);
+                    return normCidade === normTargetCity || normCidade.includes(normTargetCity);
+                }
+                return false;
+            });
 
             const parseAcc = (v) => (v === "-" || !v) ? 0.0 : parseFloat(v);
             return cityData.map(s => ({
-                id: s.idestacao,
+                id: s.codestacao || s.idestacao,
                 name: s.nomeestacao,
+                cidade: s.cidade,
+                codibge: s.codibge || targetIbge,
+                lat: s.latitude ? parseFloat(s.latitude) : null,
+                lon: s.longitude ? parseFloat(s.longitude) : null,
                 acc1hr: parseAcc(s.acc1hr),
                 acc3hr: parseAcc(s.acc3hr),
                 acc6hr: parseAcc(s.acc6hr),
@@ -79,22 +110,41 @@ export default async function handler(request, response) {
 
     // --- FETCH ANA ---
     const fetchAna = async () => {
-        const ANA_STATIONS = [
-            { id: "02040007", name: "SANTA MARIA DO JETIBÁ (Pluv)", type: "pluviometric" },
-            { id: "02040047", name: "PCH RIO BONITO MONTANTE 1 (Pluv)", type: "pluviometric" },
-            { id: "02040048", name: "PCH RIO BONITO BARRAMENTO (Pluv)", type: "pluviometric" },
-            { id: "02040055", name: "PCH RIO BONITO JUSANTE (Pluv)", type: "pluviometric" },
-            { id: "02040208", name: "POSSMOUSER (Pluv)", type: "pluviometric" },
-            { id: "02040209", name: "SÃO JOÃO DE GARRAFÃO (Pluv)", type: "pluviometric" },
-            { id: "57090000", name: "SÃO JOÃO DE GARRAFÃO", type: "fluviometric" },
-            { id: "57100000", name: "PRÓXIMO EMATER", type: "fluviometric" },
-            { id: "57115000", name: "SANTA MARIA DE JETIBÁ", type: "fluviometric" },
-            { id: "57117000", name: "PCH RIO BONITO MONTANTE 2", type: "fluviometric" },
-            { id: "57118000", name: "POSSMOUSER", type: "fluviometric" },
-            { id: "57118080", name: "PCH RIO BONITO MONTANTE 1", type: "fluviometric" },
-            { id: "57119000", name: "PCH RIO BONITO BARRAMENTO", type: "fluviometric" },
-            { id: "57119500", name: "PCH RIO BONITO JUSANTE", type: "fluviometric" }
-        ];
+        let ANA_STATIONS = [];
+
+        // Permite passar estações ANA customizadas do cliente via query param `ana_stations` (JSON)
+        if (reqQuery.ana_stations) {
+            try {
+                const parsed = JSON.parse(String(reqQuery.ana_stations));
+                if (Array.isArray(parsed)) {
+                    ANA_STATIONS = parsed.filter(s => s && s.id && s.name);
+                }
+            } catch {
+                ANA_STATIONS = [];
+            }
+        }
+
+        // Estações ANA padrão apenas para Santa Maria de Jetibá
+        if (ANA_STATIONS.length === 0 && isSmj) {
+            ANA_STATIONS = [
+                { id: "02040007", name: "SANTA MARIA DO JETIBÁ (Pluv)", type: "pluviometric" },
+                { id: "02040047", name: "PCH RIO BONITO MONTANTE 1 (Pluv)", type: "pluviometric" },
+                { id: "02040048", name: "PCH RIO BONITO BARRAMENTO (Pluv)", type: "pluviometric" },
+                { id: "02040055", name: "PCH RIO BONITO JUSANTE (Pluv)", type: "pluviometric" },
+                { id: "02040208", name: "POSSMOUSER (Pluv)", type: "pluviometric" },
+                { id: "02040209", name: "SÃO JOÃO DE GARRAFÃO (Pluv)", type: "pluviometric" },
+                { id: "57090000", name: "SÃO JOÃO DE GARRAFÃO", type: "fluviometric" },
+                { id: "57100000", name: "PRÓXIMO EMATER", type: "fluviometric" },
+                { id: "57115000", name: "SANTA MARIA DE JETIBÁ", type: "fluviometric" },
+                { id: "57117000", name: "PCH RIO BONITO MONTANTE 2", type: "fluviometric" },
+                { id: "57118000", name: "POSSMOUSER", type: "fluviometric" },
+                { id: "57118080", name: "PCH RIO BONITO MONTANTE 1", type: "fluviometric" },
+                { id: "57119000", name: "PCH RIO BONITO BARRAMENTO", type: "fluviometric" },
+                { id: "57119500", name: "PCH RIO BONITO JUSANTE", type: "fluviometric" }
+            ];
+        }
+
+        if (ANA_STATIONS.length === 0) return [];
 
         const anaPromises = ANA_STATIONS.map(async (station) => {
             try {
