@@ -78,31 +78,70 @@ export const isDefesaCivilRole = (role) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const listRedapModels = async () => {
+    const mergeWithDefaults = (customList = []) => {
+        const map = new Map(Object.values(DEFAULT_REDAP_MODELS).map(m => [m.secretaria_key, m]));
+        (customList || []).forEach(m => {
+            const existing = map.get(m.secretaria_key);
+            if (!existing || (Number(m.versao) || 1) >= (Number(existing.versao) || 1)) {
+                map.set(m.secretaria_key, m);
+            }
+        });
+        return Array.from(map.values()).sort((a, b) =>
+            (a.secretaria_nome || '').localeCompare(b.secretaria_nome || '', 'pt-BR')
+        );
+    };
+
     try {
         const { data, error } = await supabase
             .from('redap_modelos')
             .select('*')
-            .order('secretaria_nome', { ascending: true });
+            .order('versao', { ascending: true });
 
         if (error) {
             if (isMissingTableError(error)) {
-                return Object.values(DEFAULT_REDAP_MODELS);
+                return mergeWithDefaults(getLocalStore().modelos || []);
             }
             throw error;
         }
 
-        if (!data || data.length === 0) {
-            return Object.values(DEFAULT_REDAP_MODELS);
-        }
-
-        // Mescla modelos do banco com padrões faltantes
-        const map = new Map(Object.values(DEFAULT_REDAP_MODELS).map(m => [m.secretaria_key, m]));
-        data.forEach(m => map.set(m.secretaria_key, m));
-        return Array.from(map.values());
+        return mergeWithDefaults(data || []);
     } catch (err) {
         console.warn('[redapV3] Fallback listRedapModels:', err.message);
-        return Object.values(DEFAULT_REDAP_MODELS);
+        return mergeWithDefaults(getLocalStore().modelos || []);
     }
+};
+
+/**
+ * Mescla o catálogo padrão de secretarias com quaisquer novas secretarias/modelos
+ * criados dinamicamente pela tela de Modelos Parametrizáveis.
+ */
+export const getDynamicSecretariaCatalog = (models = []) => {
+    const map = new Map(SECRETARIA_CATALOG.map(s => [s.key, { ...s }]));
+    (models || []).forEach(m => {
+        if (!m?.secretaria_key) return;
+        const existing = map.get(m.secretaria_key);
+        if (existing) {
+            map.set(m.secretaria_key, {
+                ...existing,
+                nome: m.secretaria_nome || existing.nome,
+                ativo: m.ativo !== false,
+            });
+        } else {
+            const cleanSigla = (m.secretaria_nome || m.secretaria_key)
+                .replace(/^Secretaria\s+(de\s+|Municipal\s+de\s+)?/i, '')
+                .slice(0, 14)
+                .toUpperCase();
+            map.set(m.secretaria_key, {
+                key: m.secretaria_key,
+                nome: m.secretaria_nome || m.secretaria_key,
+                sigla: cleanSigla,
+                piloto: Boolean(m.piloto),
+                ativo: m.ativo !== false,
+                custom: true,
+            });
+        }
+    });
+    return Array.from(map.values()).filter(s => s.ativo !== false);
 };
 
 export const saveRedapModel = async (modelData) => {
@@ -276,7 +315,11 @@ export const getRelatorioCompleto = async (relatorioId) => {
  * evitando duplicidade para a mesma combinação evento + secretaria ativa.
  */
 export const distributeEventToSecretarias = async (eventoId, secretariaKeys, prazoEnvio = null, user = null) => {
-    const existing = await getRelatoriosByEvento(eventoId);
+    const [existing, customModels] = await Promise.all([
+        getRelatoriosByEvento(eventoId),
+        listRedapModels(),
+    ]);
+    const dynamicCatalog = getDynamicSecretariaCatalog(customModels);
     const activeKeys = new Set(
         existing.filter(r => r.status !== 'CANCELADO').map(r => r.secretaria_key)
     );
@@ -288,8 +331,8 @@ export const distributeEventToSecretarias = async (eventoId, secretariaKeys, pra
     const created = [];
 
     for (const secKey of toCreate) {
-        const cat = SECRETARIA_CATALOG.find(s => s.key === secKey);
-        const model = getModelForSecretaria(secKey);
+        const cat = dynamicCatalog.find(s => s.key === secKey);
+        const model = getModelForSecretaria(secKey, customModels);
         const row = {
             evento_id: eventoId,
             secretaria_key: secKey,

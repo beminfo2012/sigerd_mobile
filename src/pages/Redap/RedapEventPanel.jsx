@@ -26,6 +26,7 @@ const RedapEventPanel = () => {
     const [event, setEvent] = useState(null);
     const [relatorios, setRelatorios] = useState([]);
     const [allowedSecretarias, setAllowedSecretarias] = useState([]);
+    const [secretariaCatalog, setSecretariaCatalog] = useState(SECRETARIA_CATALOG);
     const [showDistModal, setShowDistModal] = useState(false);
     const [selectedSecretarias, setSelectedSecretarias] = useState(['Redap_Saude', 'Redap_ServicosUrbanos']);
     const [prazoEnvio, setPrazoEnvio] = useState('');
@@ -35,15 +36,17 @@ const RedapEventPanel = () => {
     const loadData = async () => {
         setLoading(true);
         try {
-            const [events, reps, userSecKeys] = await Promise.all([
+            const [events, reps, userSecKeys, models] = await Promise.all([
                 redapService.getActiveEvents(),
                 redapV3.getRelatoriosByEvento(targetEventoId),
                 redapV3.getUserSecretariaKeys(user),
+                redapV3.listRedapModels(),
             ]);
             const found = (events || []).find(e => e.id === targetEventoId);
             setEvent(found || null);
             setRelatorios(reps || []);
             setAllowedSecretarias(userSecKeys || []);
+            setSecretariaCatalog(redapV3.getDynamicSecretariaCatalog(models));
         } catch (err) {
             console.error(err);
             toast.error('Erro', 'Não foi possível carregar o painel do evento.');
@@ -400,7 +403,7 @@ const RedapEventPanel = () => {
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                {SECRETARIA_CATALOG.map(sec => {
+                                {secretariaCatalog.map(sec => {
                                     const already = existingKeys.has(sec.key);
                                     const checked = already || selectedSecretarias.includes(sec.key);
                                     return (

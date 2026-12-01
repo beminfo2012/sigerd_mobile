@@ -21,6 +21,7 @@ const RedapUserLinksPage = () => {
     const [loading, setLoading] = useState(true);
     const [users, setUsers] = useState([]);
     const [linksMap, setLinksMap] = useState({}); // { [userId]: string[] }
+    const [secretariaCatalog, setSecretariaCatalog] = useState(SECRETARIA_CATALOG);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterSec, setFilterSec] = useState('ALL');
     const [viewMode, setViewMode] = useState('users'); // 'users' | 'secretarias'
@@ -33,12 +34,14 @@ const RedapUserLinksPage = () => {
     const loadAll = async () => {
         setLoading(true);
         try {
-            const [uList, lMap] = await Promise.all([
+            const [uList, lMap, models] = await Promise.all([
                 redapV3.listAllUsersForRedap(),
                 redapV3.listRedapUserLinksMap(),
+                redapV3.listRedapModels(),
             ]);
             setUsers(uList || []);
             setLinksMap(lMap || {});
+            setSecretariaCatalog(redapV3.getDynamicSecretariaCatalog(models));
         } catch (err) {
             console.error(err);
             toast.error('Erro', 'Falha ao carregar usuários e vínculos.');
@@ -57,7 +60,7 @@ const RedapUserLinksPage = () => {
         if (Array.isArray(explicit) && explicit.length > 0) {
             return { keys: explicit, isExplicit: true };
         }
-        const roleMatch = SECRETARIA_CATALOG.find(s => s.key === u.role);
+        const roleMatch = secretariaCatalog.find(s => s.key === u.role);
         return { keys: roleMatch ? [roleMatch.key] : [], isExplicit: false };
     };
 
@@ -207,7 +210,7 @@ const RedapUserLinksPage = () => {
                         className="px-3.5 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold outline-none"
                     >
                         <option value="ALL">Todas as Secretarias</option>
-                        {SECRETARIA_CATALOG.map(s => (
+                        {secretariaCatalog.map(s => (
                             <option key={s.key} value={s.key}>{s.nome}</option>
                         ))}
                     </select>
@@ -278,7 +281,7 @@ const RedapUserLinksPage = () => {
                                                 <span className="text-xs italic text-slate-400">Nenhuma secretaria vinculada</span>
                                             ) : (
                                                 keys.map(k => {
-                                                    const sec = SECRETARIA_CATALOG.find(s => s.key === k);
+                                                    const sec = secretariaCatalog.find(s => s.key === k);
                                                     return (
                                                         <span
                                                             key={k}
@@ -304,7 +307,7 @@ const RedapUserLinksPage = () => {
                                                 </span>
                                             </div>
                                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                                                {SECRETARIA_CATALOG.map(sec => {
+                                                {secretariaCatalog.map(sec => {
                                                     const checked = draftKeys.includes(sec.key);
                                                     return (
                                                         <button
@@ -354,7 +357,7 @@ const RedapUserLinksPage = () => {
             ) : (
                 /* VISÃO 2: POR SECRETARIA */
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {SECRETARIA_CATALOG.map(sec => {
+                    {secretariaCatalog.map(sec => {
                         const nonDcUsers = users.filter(u => !redapV3.isDefesaCivilRole(u.role));
                         const linkedUsers = nonDcUsers.filter(u => getEffectiveKeys(u).keys.includes(sec.key));
                         const q = searchTerm.trim().toLowerCase();
