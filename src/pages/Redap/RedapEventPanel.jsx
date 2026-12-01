@@ -28,6 +28,7 @@ const RedapEventPanel = () => {
     const [allowedSecretarias, setAllowedSecretarias] = useState([]);
     const [secretariaCatalog, setSecretariaCatalog] = useState(SECRETARIA_CATALOG);
     const [showDistModal, setShowDistModal] = useState(false);
+    const [showConsolidadoAlert, setShowConsolidadoAlert] = useState(false);
     const [selectedSecretarias, setSelectedSecretarias] = useState(['Redap_Saude', 'Redap_ServicosUrbanos']);
     const [prazoEnvio, setPrazoEnvio] = useState('');
     const [distributing, setDistributing] = useState(false);
@@ -205,7 +206,14 @@ const RedapEventPanel = () => {
                             <Plus size={15} /> Convocar Secretarias
                         </button>
                         <button
-                            onClick={() => window.open(`/redap/eventos/${targetEventoId}/consolidado`, '_blank')}
+                            onClick={() => {
+                                const pendentes = activeReports.filter(r => r.status !== 'APROVADO');
+                                if (pendentes.length > 0) {
+                                    setShowConsolidadoAlert(true);
+                                } else {
+                                    window.open(`/redap/eventos/${targetEventoId}/consolidado`, '_blank');
+                                }
+                            }}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider"
                         >
                             <Printer size={15} /> Consolidado PDF
@@ -460,6 +468,74 @@ const RedapEventPanel = () => {
                     </div>
                 </div>
             )}
+            {/* Modal de Alerta — Secretarias pendentes de aprovação antes de gerar Consolidado */}
+            {showConsolidadoAlert && (() => {
+                const aprovadosList = activeReports.filter(r => r.status === 'APROVADO');
+                const pendentesList = activeReports.filter(r => r.status !== 'APROVADO');
+                return (
+                    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-lg w-full overflow-hidden shadow-2xl">
+                            <div className="px-6 py-4 bg-amber-50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800/60 flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                                    <AlertTriangle size={20} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-black uppercase text-amber-900 dark:text-amber-200">
+                                        Existem Secretarias Não Aprovadas
+                                    </h3>
+                                    <p className="text-[11px] font-semibold text-amber-800/80 dark:text-amber-300/80">
+                                        {aprovadosList.length} aprovada(s) • {pendentesList.length} pendente(s) de aprovação
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="p-6 space-y-4">
+                                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                    O <strong>Relatório Consolidado Oficial</strong> considera apenas os relatórios com status <strong>Aprovado</strong>. As secretarias abaixo ainda não foram aprovadas e <strong>não entrarão</strong> na consolidação oficial:
+                                </p>
+
+                                <div className="max-h-48 overflow-y-auto space-y-1.5 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 bg-slate-50 dark:bg-slate-800/40">
+                                    {pendentesList.map(r => {
+                                        const st = REDAP_REPORT_STATUS[r.status] || REDAP_REPORT_STATUS.NAO_INICIADO;
+                                        return (
+                                            <div key={r.id} className="flex items-center justify-between gap-2 text-xs py-1 border-b border-slate-200/60 dark:border-slate-700/60 last:border-0">
+                                                <span className="font-bold text-slate-800 dark:text-slate-100 truncate">{r.secretaria_nome}</span>
+                                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase border shrink-0 ${st.color}`}>
+                                                    {st.label}
+                                                </span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                                    Deseja gerar o relatório consolidado mesmo assim?
+                                </p>
+                            </div>
+
+                            <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex flex-wrap justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowConsolidadoAlert(false)}
+                                    className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowConsolidadoAlert(false);
+                                        window.open(`/redap/eventos/${targetEventoId}/consolidado`, '_blank');
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase shadow"
+                                >
+                                    <Printer size={14} /> Gerar Mesmo Assim ({aprovadosList.length} aprov.)
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
         </div>
     );
 };

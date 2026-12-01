@@ -882,55 +882,145 @@ ${JSON.stringify(summary, null, 2)}`;
 
 export const getEventoConsolidado = async (eventoId, includePreview = false) => {
     const relatorios = await getRelatoriosByEvento(eventoId);
-    const filtrados = includePreview
-        ? relatorios.filter(r => r.status !== 'CANCELADO')
-        : relatorios.filter(r => r.status === 'APROVADO');
+    const ativos = relatorios.filter(r => r.status !== 'CANCELADO');
+    const aprovados = ativos.filter(r => r.status === 'APROVADO');
+    const pendentes = ativos.filter(r => r.status !== 'APROVADO');
+
+    const filtrados = includePreview ? ativos : aprovados;
 
     const completos = await Promise.all(filtrados.map(r => getRelatorioCompleto(r.id)));
     const valid = completos.filter(Boolean);
 
     const danos = [];
+    const danosHumanos = [];
+    const danosInfraestrutura = [];
     const prejuizos = [];
+    const prejuizosPublicos = [];
+    const prejuizosPrivados = [];
     const equipes = [];
     const recursos = [];
     const despesas = [];
+    const acoes = [];
     const anexos = [];
+    const observacoes = {
+        danosHumanos: [],
+        prejuizosPublicos: [],
+        prejuizosPrivados: [],
+    };
 
     valid.forEach(item => {
+        const comp = item.report?.dados_complementares || {};
         const origin = {
             relatorio_id: item.report.id,
             secretaria_nome: item.report.secretaria_nome,
             secretaria_key: item.report.secretaria_key,
             status: item.report.status,
+            responsavel_nome: item.report.responsavel_nome || null,
         };
-        item.danos.forEach(d => danos.push({ ...d, _origem: origin }));
-        item.prejuizos.forEach(p => prejuizos.push({ ...p, _origem: origin }));
-        item.equipes.forEach(e => equipes.push({ ...e, _origem: origin }));
-        item.recursos.forEach(r => recursos.push({ ...r, _origem: origin }));
-        item.despesas.forEach(d => despesas.push({ ...d, _origem: origin }));
-        item.anexos.forEach(a => anexos.push({ ...a, _origem: origin }));
+
+        (item.danos || []).forEach(d => {
+            const enriched = { ...d, _origem: origin };
+            danos.push(enriched);
+            if (d.secao === 'DANOS_HUMANOS') {
+                danosHumanos.push(enriched);
+            } else {
+                danosInfraestrutura.push(enriched);
+            }
+        });
+
+        (item.prejuizos || []).forEach(p => {
+            const tipo = p.tipo_prejuizo || 'PUBLICO';
+            const enriched = { ...p, tipo_prejuizo: tipo, _origem: origin };
+            prejuizos.push(enriched);
+            if (tipo === 'PRIVADO') {
+                prejuizosPrivados.push(enriched);
+            } else {
+                prejuizosPublicos.push(enriched);
+            }
+        });
+
+        (item.equipes || []).forEach(e => equipes.push({ ...e, _origem: origin }));
+        (item.recursos || []).forEach(r => recursos.push({ ...r, _origem: origin }));
+        (item.despesas || []).forEach(d => despesas.push({ ...d, _origem: origin }));
+        (item.anexos || []).forEach(a => anexos.push({ ...a, _origem: origin }));
+
+        if (Array.isArray(comp.acoes_atuacao) && comp.acoes_atuacao.length > 0) {
+            comp.acoes_atuacao.forEach(a => acoes.push({ ...a, _origem: origin }));
+        }
+
+        if (comp.observacoes_danos_humanos && comp.observacoes_danos_humanos.trim()) {
+            observacoes.danosHumanos.push({ secretaria_nome: origin.secretaria_nome, texto: comp.observacoes_danos_humanos.trim() });
+        }
+        if (comp.descricao_prejuizos_publicos && comp.descricao_prejuizos_publicos.trim()) {
+            observacoes.prejuizosPublicos.push({ secretaria_nome: origin.secretaria_nome, texto: comp.descricao_prejuizos_publicos.trim() });
+        }
+        if (comp.descricao_prejuizos_privados && comp.descricao_prejuizos_privados.trim()) {
+            observacoes.prejuizosPrivados.push({ secretaria_nome: origin.secretaria_nome, texto: comp.descricao_prejuizos_privados.trim() });
+        }
     });
 
-    const totalValorDanos = danos.reduce((acc, d) => acc + (Number(d.valor_estimado) || 0), 0);
-    const totalValorPrejuizos = prejuizos.reduce((acc, p) => acc + (Number(p.valor_estimado) || 0), 0);
-    const totalValorDespesas = despesas.reduce((acc, d) => acc + (Number(d.valor) || 0), 0);
-    const totalServidores = equipes.reduce((acc, e) => acc + (parseInt(e.quantidade_servidores, 10) || 0), 0);
+    // Agrupamento de Danos Humanos por indicador (ex: Mortos, Feridos, Enfermos, Desalojados...)
+    const humanosMap = new Map();
+    danosHumanos.forEach(d => {
+        if (d.quantidade === null || d.quantidade === undefined || d.quantidade === '') return;
+        const label = (d.item || d.categoria || 'Indicador').trim();
+        const key = label.toLowerCase();
+        const current = humanosMap.get(key) || { label, total: 0, origens: [] };
+        current.total += parseInt(d.quantidade, 10) || 0;
+        current.origens.push({ secretaria_nome: d._origem.secretaria_nome, quantidade: parseInt(d.quantidade, 10) || 0 });
+        humanosMap.set(key, current);
+    });
+    const danosHumanosTotais = Array.from(humanosMap.values());
+
+    const totalValorDanos = danosInfraestrutura.reduce((acc, d) => acc + (Number(d.valor_estimado) || 0), 0);
+    const totalValorPrejuizosPublicos = prejuizosPublicos.reduce((acc, p) => acc + (Number(p.valor_estimado) || 0), 0);
+    const totalValorPrejuizosPrivados = prejuizosPrivados.reduce((acc, p) => acc + (Number(p.valor_estimado) || 0), 0);
+    const totalValorPrejuizos = totalValorPrejuizosPublicos + totalValorPrejuizosPrivados;
+
+    // Calcula despesas e servidores sem duplicar entre acoes_atuacao e tabelas legadas
+    let totalValorDespesas = 0;
+    let totalServidores = 0;
+    valid.forEach(item => {
+        const comp = item.report?.dados_complementares || {};
+        if (Array.isArray(comp.acoes_atuacao) && comp.acoes_atuacao.length > 0) {
+            comp.acoes_atuacao.forEach(a => {
+                totalServidores += (a.pessoas || []).reduce((s, p) => s + (parseInt(p.quantidade, 10) || 0), 0);
+                totalValorDespesas += (a.valores || []).reduce((s, v) => s + (Number(v.valor) || 0), 0);
+            });
+        } else {
+            totalServidores += (item.equipes || []).reduce((s, e) => s + (parseInt(e.quantidade_servidores, 10) || 0), 0);
+            totalValorDespesas += (item.despesas || []).reduce((s, d) => s + (Number(d.valor) || 0), 0);
+        }
+    });
 
     return {
-        relatoriosTotal: relatorios.filter(r => r.status !== 'CANCELADO').length,
+        relatoriosTotal: ativos.length,
+        relatoriosAtivos: ativos,
+        relatoriosAprovados: aprovados,
+        relatoriosPendentes: pendentes,
         relatoriosIncluidos: valid.map(v => v.report),
         danos,
+        danosHumanos,
+        danosHumanosTotais,
+        danosInfraestrutura,
         prejuizos,
+        prejuizosPublicos,
+        prejuizosPrivados,
         equipes,
         recursos,
         despesas,
+        acoes,
         anexos,
+        observacoes,
         totais: {
             totalValorDanos,
+            totalValorPrejuizosPublicos,
+            totalValorPrejuizosPrivados,
             totalValorPrejuizos,
-            totalValorDespesas,
             totalGeral: totalValorDanos + totalValorPrejuizos,
+            totalValorDespesas,
             totalServidores,
+            totalAcoes: acoes.length,
         },
     };
 };
