@@ -131,6 +131,35 @@ export function useNoprer() {
         }
     }, []);
 
+    // Executa insert/update com fallback automático caso o schema do Supabase
+    // ainda não possua alguma coluna opcional recém-adicionada (erro PGRST204)
+    const _executarComFallbackSchema = async (operationFn, payload) => {
+        const sanitizedPayload = { ...payload };
+        const maxRetries = 5;
+
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+            const result = await operationFn(sanitizedPayload);
+            if (!result.error) {
+                return result;
+            }
+
+            if (result.error.code === 'PGRST204' && result.error.message) {
+                const match = result.error.message.match(/Could not find the '([^']+)' column/);
+                const missingColumn = match?.[1];
+
+                if (missingColumn && Object.prototype.hasOwnProperty.call(sanitizedPayload, missingColumn)) {
+                    console.warn(`[NOPRER] Coluna '${missingColumn}' ausente no banco. Removendo do payload e tentando novamente.`);
+                    delete sanitizedPayload[missingColumn];
+                    continue;
+                }
+            }
+
+            return result;
+        }
+
+        return operationFn(sanitizedPayload);
+    };
+
     // 3. Emitir (Criar) NOPRER
     const criarNoprer = async (payload) => {
         setLoading(true);
@@ -146,11 +175,14 @@ export function useNoprer() {
             };
 
             // 2. Inserir NOPRER
-            const { data: noprer, error: insertError } = await supabase
-                .from('noprer')
-                .insert(dataToInsert)
-                .select()
-                .single();
+            const { data: noprer, error: insertError } = await _executarComFallbackSchema(
+                (data) => supabase
+                    .from('noprer')
+                    .insert(data)
+                    .select()
+                    .single(),
+                dataToInsert
+            );
 
             if (insertError) throw insertError;
 
@@ -179,12 +211,15 @@ export function useNoprer() {
         setLoading(true);
         setError(null);
         try {
-            const { data, error } = await supabase
-                .from('noprer')
-                .update(payload)
-                .eq('id', id)
-                .select()
-                .single();
+            const { data, error } = await _executarComFallbackSchema(
+                (dataToUpdate) => supabase
+                    .from('noprer')
+                    .update(dataToUpdate)
+                    .eq('id', id)
+                    .select()
+                    .single(),
+                payload
+            );
 
             if (error) throw error;
             return data;
