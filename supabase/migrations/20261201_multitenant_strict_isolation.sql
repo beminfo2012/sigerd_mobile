@@ -224,6 +224,20 @@ BEGIN
             'CREATE POLICY tenant_isolation_policy ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING (tenant_id = public.current_tenant_id()) WITH CHECK (tenant_id = public.current_tenant_id())',
             v_table
         );
+
+        -- Se a tabela não tinha nenhuma política PERMISSIVE antes (ex: noprer v2), cria a base para não retornar 0 linhas
+        IF NOT EXISTS (
+            SELECT 1
+            FROM pg_policies
+            WHERE schemaname = 'public'
+              AND tablename = v_table
+              AND permissive = 'PERMISSIVE'
+        ) THEN
+            EXECUTE format(
+                'CREATE POLICY tenant_authenticated_base_access ON public.%I AS PERMISSIVE FOR ALL TO authenticated USING (tenant_id = public.current_tenant_id()) WITH CHECK (tenant_id = public.current_tenant_id())',
+                v_table
+            );
+        END IF;
     END LOOP;
 END $$;
 
