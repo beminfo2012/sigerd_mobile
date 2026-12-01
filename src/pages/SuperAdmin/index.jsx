@@ -3,11 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import {
     ArrowLeft, Building2, Users, Settings, Plus, Search, Pencil, Check, X,
     Copy, RefreshCw, ShieldCheck, Globe, Loader2, AlertTriangle, Power,
-    BarChart3, Layers, MapPin, Palette, Save, CheckCircle2
+    BarChart3, Layers, MapPin, Palette, Save, CheckCircle2, UserPlus
 } from 'lucide-react';
 import { UserContext } from '../../App';
 import { useTenant } from '../../contexts/TenantContext';
 import { toast } from '../../components/ToastNotification';
+import { createUser } from '../../services/userService';
 import {
     DEFAULT_TENANT_ID,
     DEFAULT_TENANT_FALLBACK,
@@ -75,6 +76,19 @@ const SuperAdminPage = () => {
     const [userSearch, setUserSearch] = useState('');
     const [userTenantFilter, setUserTenantFilter] = useState('');
     const [updatingUserId, setUpdatingUserId] = useState(null);
+    const [newUserModal, setNewUserModal] = useState({
+        open: false,
+        saving: false,
+        form: {
+            tenant_id: DEFAULT_TENANT_ID,
+            full_name: '',
+            email: '',
+            password: '',
+            role: 'Admin',
+            cargo: '',
+            matricula: '',
+        },
+    });
 
     // Configurações Gerais
     const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
@@ -299,6 +313,52 @@ const SuperAdminPage = () => {
         }
     };
 
+    const openNewUserModal = (preselectedTenantId = null) => {
+        setNewUserModal({
+            open: true,
+            saving: false,
+            form: {
+                tenant_id: preselectedTenantId || userTenantFilter || tenants[0]?.id || DEFAULT_TENANT_ID,
+                full_name: '',
+                email: '',
+                password: '',
+                role: 'Admin',
+                cargo: '',
+                matricula: '',
+            },
+        });
+    };
+
+    const handleCreateClientUser = async (e) => {
+        e.preventDefault();
+        const { tenant_id, full_name, email, password, role, cargo, matricula } = newUserModal.form;
+        if (!full_name.trim() || !email.trim() || !password || password.length < 6) {
+            toast.error('Preencha nome, e-mail válido e senha (mínimo 6 caracteres).');
+            return;
+        }
+        setNewUserModal((p) => ({ ...p, saving: true }));
+        try {
+            const { data, error } = await createUser({
+                tenant_id,
+                full_name: full_name.trim(),
+                email: email.trim(),
+                password,
+                role,
+                cargo: cargo.trim(),
+                matricula: matricula.trim(),
+                is_super_admin: false,
+            });
+            if (error) throw error;
+            toast.success(`Usuário "${full_name.trim()}" criado e vinculado ao cliente!`);
+            setNewUserModal((p) => ({ ...p, open: false, saving: false }));
+            const updatedUsers = await listUsersWithTenants();
+            setUsers(updatedUsers || []);
+        } catch (err) {
+            toast.error(err.message || 'Erro ao cadastrar usuário no cliente.');
+            setNewUserModal((p) => ({ ...p, saving: false }));
+        }
+    };
+
     // ======================== HANDLERS CONFIGURAÇÕES GERAIS ========================
 
     const handleSaveSettings = async (e) => {
@@ -469,6 +529,17 @@ const SuperAdminPage = () => {
                             <Plus size={16} /> Novo Cliente / Município
                         </button>
                     )}
+
+                    {activeTab === 'usuarios' && (
+                        <button
+                            type="button"
+                            onClick={() => openNewUserModal()}
+                            disabled={tableMissing}
+                            className="px-5 py-3 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-md shadow-violet-600/20 disabled:opacity-50 transition-all"
+                        >
+                            <UserPlus size={16} /> Novo Usuário no Cliente
+                        </button>
+                    )}
                 </div>
 
                 {loading ? (
@@ -568,14 +639,25 @@ const SuperAdminPage = () => {
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleOpenMetrics(t)}
-                                                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
-                                            >
-                                                <BarChart3 size={14} className="text-blue-600" /> Métricas
-                                            </button>
+                                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex-wrap">
+                                            <div className="flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOpenMetrics(t)}
+                                                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
+                                                >
+                                                    <BarChart3 size={14} className="text-blue-600" /> Métricas
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openNewUserModal(t.id)}
+                                                    disabled={tableMissing}
+                                                    className="px-3 py-2 rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/70 dark:bg-violet-900/20 text-[11px] font-bold text-violet-700 dark:text-violet-300 hover:bg-violet-100 flex items-center gap-1.5 disabled:opacity-50"
+                                                    title="Cadastrar usuário interno neste cliente"
+                                                >
+                                                    <UserPlus size={13} /> + Usuário
+                                                </button>
+                                            </div>
 
                                             <div className="flex items-center gap-1.5">
                                                 <button
@@ -1140,6 +1222,208 @@ const SuperAdminPage = () => {
                                 >
                                     {savingTenant && <Loader2 size={14} className="animate-spin" />}
                                     {tenantModal.editing ? 'Salvar Alterações' : 'Criar Cliente'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* ======================== MODAL: CADASTRAR USUÁRIO INTERNO NO CLIENTE ======================== */}
+            {newUserModal.open && (
+                <div
+                    className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+                    onClick={() => !newUserModal.saving && setNewUserModal((p) => ({ ...p, open: false }))}
+                >
+                    <div
+                        className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-[#0B1F3A] text-white">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-2xl bg-violet-600 flex items-center justify-center">
+                                    <UserPlus size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-black uppercase tracking-wider">
+                                        Novo Usuário Interno do Cliente
+                                    </h3>
+                                    <p className="text-[11px] text-blue-200/80 font-medium">
+                                        O usuário terá acesso isolado exclusivamente ao cliente selecionado.
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => !newUserModal.saving && setNewUserModal((p) => ({ ...p, open: false }))}
+                                className="p-2 rounded-xl hover:bg-white/10"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleCreateClientUser} className="p-6 space-y-4">
+                            <div>
+                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+                                    Cliente / Município *
+                                </label>
+                                <select
+                                    required
+                                    value={newUserModal.form.tenant_id}
+                                    onChange={(e) =>
+                                        setNewUserModal((p) => ({
+                                            ...p,
+                                            form: { ...p.form, tenant_id: e.target.value },
+                                        }))
+                                    }
+                                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold outline-none focus:border-violet-500"
+                                >
+                                    {tenants.map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.nome_curto || t.nome} ({t.uf})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+                                    Nome Completo *
+                                </label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={newUserModal.form.full_name}
+                                    onChange={(e) =>
+                                        setNewUserModal((p) => ({
+                                            ...p,
+                                            form: { ...p.form, full_name: e.target.value },
+                                        }))
+                                    }
+                                    placeholder="Ex: Maria Oliveira"
+                                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold outline-none focus:border-violet-500"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+                                        E-mail de Acesso *
+                                    </label>
+                                    <input
+                                        type="email"
+                                        required
+                                        value={newUserModal.form.email}
+                                        onChange={(e) =>
+                                            setNewUserModal((p) => ({
+                                                ...p,
+                                                form: { ...p.form, email: e.target.value },
+                                            }))
+                                        }
+                                        placeholder="usuario@municipio.es.gov.br"
+                                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold outline-none focus:border-violet-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+                                        Senha Inicial (mín. 6) *
+                                    </label>
+                                    <input
+                                        type="password"
+                                        required
+                                        minLength={6}
+                                        value={newUserModal.form.password}
+                                        onChange={(e) =>
+                                            setNewUserModal((p) => ({
+                                                ...p,
+                                                form: { ...p.form, password: e.target.value },
+                                            }))
+                                        }
+                                        placeholder="••••••"
+                                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold outline-none focus:border-violet-500"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+                                        Perfil / Role *
+                                    </label>
+                                    <select
+                                        value={newUserModal.form.role}
+                                        onChange={(e) =>
+                                            setNewUserModal((p) => ({
+                                                ...p,
+                                                form: { ...p.form, role: e.target.value },
+                                            }))
+                                        }
+                                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold outline-none"
+                                    >
+                                        <option value="Admin">Admin do Cliente</option>
+                                        <option value="Coordenador">Coordenador Municipal</option>
+                                        <option value="Agente de Defesa Civil">Agente de Defesa Civil</option>
+                                        <option value="Técnico em Edificações">Técnico em Edificações</option>
+                                        <option value="Secretário">Secretário</option>
+                                        <option value="Operador">Operador</option>
+                                        <option value="Humanitario_Total">Humanitário (Total)</option>
+                                        <option value="Redap_Geral">REDAP Geral</option>
+                                        <option value="Redap_Setorial">REDAP Setorial</option>
+                                        <option value="Visualizador">Visualizador</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+                                        Cargo / Função
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={newUserModal.form.cargo}
+                                        onChange={(e) =>
+                                            setNewUserModal((p) => ({
+                                                ...p,
+                                                form: { ...p.form, cargo: e.target.value },
+                                            }))
+                                        }
+                                        placeholder="Ex: Coordenador"
+                                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+                                        Matrícula
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={newUserModal.form.matricula}
+                                        onChange={(e) =>
+                                            setNewUserModal((p) => ({
+                                                ...p,
+                                                form: { ...p.form, matricula: e.target.value },
+                                            }))
+                                        }
+                                        placeholder="Opcional"
+                                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <button
+                                    type="button"
+                                    disabled={newUserModal.saving}
+                                    onClick={() => setNewUserModal((p) => ({ ...p, open: false }))}
+                                    className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={newUserModal.saving}
+                                    className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-sm disabled:opacity-50"
+                                >
+                                    {newUserModal.saving && <Loader2 size={14} className="animate-spin" />}
+                                    Cadastrar Usuário
                                 </button>
                             </div>
                         </form>

@@ -1217,6 +1217,14 @@ export const pullAllData = async (force = false) => {
     _pullLock = true;
 
     try {
+        const activeTenantId = getActiveTenantIdFromSession();
+        const lastTenantId = localStorage.getItem('sigerd_last_tenant_id');
+        if (lastTenantId && lastTenantId !== activeTenantId) {
+            console.log(`[Pull] Troca de cliente detectada (${lastTenantId} -> ${activeTenantId}). Limpando cache local...`);
+            await clearAllTenantLocalData();
+        }
+        localStorage.setItem('sigerd_last_tenant_id', activeTenantId);
+
         const db = await initDB();
         const modules = [
             { table: 'vistorias', store: 'vistorias', key: 'vistoria_id' },
@@ -1251,7 +1259,7 @@ export const pullAllData = async (force = false) => {
                 const selectFields = mod.table === 'ocorrencias_operacionais'
                     ? 'id, ocorrencia_id, ocorrencia_id_format, created_at, updated_at, data_ocorrencia, horario_ocorrencia, solicitante, cpf, telefone, tem_solicitante_especifico, endereco, bairro, lat, lng, mortos, feridos, enfermos, desalojados, desabrigados, desaparecidos, outros_afetados, tem_danos_humanos, tipo_ocorrencia, nivel_gravidade, categoria_risco, nivel_risco, subtipos_risco, descricao_danos, observacoes, encaminhada, status, orgao_solicitado, orgao_atendeu, risco_pessoas_estruturas, horario_encaminhamento, numero_ocorrencia_externa, observacao_encaminhamento, historico_status, accuracy, gps_timestamp'
                     : '*';
-                let query = supabase.from(mod.table).select(selectFields);
+                let query = supabase.from(mod.table).select(selectFields).eq('tenant_id', activeTenantId);
                 if (['vistorias', 'ocorrencias_operacionais', 'interdicoes', 'agenda_vistorias', 'redap_records', 'emergency_contracts', 'shelters', 'eventos_desastre', 'redap_secoes', 'redap_fluxo_aprovacao', 'redap_historico_acoes', 'redap_assinaturas'].includes(mod.table)) {
                     const limitVal = mod.table === 'vistorias' ? 25 : (mod.table === 'ocorrencias_operacionais' ? 60 : 200);
                     query = query.order('created_at', { ascending: false }).limit(limitVal);
@@ -1265,11 +1273,24 @@ export const pullAllData = async (force = false) => {
 
                 let { data, error, status } = await Promise.race([tablePromise, tableTimeout]);
 
+                // Fallback caso alguma tabela específica ainda não tenha a coluna tenant_id
+                if (error && (error.code === '42703' || String(error.message || '').includes('tenant_id'))) {
+                    let fallbackQuery = supabase.from(mod.table).select(selectFields);
+                    if (['vistorias', 'ocorrencias_operacionais', 'interdicoes', 'agenda_vistorias', 'redap_records', 'emergency_contracts', 'shelters', 'eventos_desastre', 'redap_secoes', 'redap_fluxo_aprovacao', 'redap_historico_acoes', 'redap_assinaturas'].includes(mod.table)) {
+                        const limitVal = mod.table === 'vistorias' ? 25 : (mod.table === 'ocorrencias_operacionais' ? 60 : 200);
+                        fallbackQuery = fallbackQuery.order('created_at', { ascending: false }).limit(limitVal);
+                    }
+                    const retryRes = await fallbackQuery;
+                    data = retryRes.data;
+                    error = retryRes.error;
+                    status = retryRes.status;
+                }
+
                 // Fallback para timeout de banco (statement timeout): tenta com limite reduzido para não travar o pull
                 if (error && (String(error.message || '').includes('timeout') || String(error.message || '').includes('canceling statement'))) {
                     console.warn(`[Pull] Timeout em ${mod.table}, tentando fallback com limite reduzido...`);
                     try {
-                        const fallbackRes = await supabase.from(mod.table).select(selectFields).limit(30);
+                        const fallbackRes = await supabase.from(mod.table).select(selectFields).eq('tenant_id', activeTenantId).limit(30);
                         if (!fallbackRes.error && fallbackRes.data) {
                             data = fallbackRes.data;
                             error = null;
@@ -1291,7 +1312,25 @@ export const pullAllData = async (force = false) => {
                 }
 
                 if (!data || data.length === 0) {
-                    // console.log(`[Pull] ${mod.table}: No data found.`);
+                    // Limpa registros sincronizados antigos desta store caso o cliente atual não possua registros
+                    try {
+                        if (db.objectStoreNames.contains(mod.store)) {
+                            const txClean = db.transaction(mod.store, 'readwrite');
+                            const cleanStore = txClean.objectStore(mod.store);
+                            const existingLocal = await cleanStore.getAll();
+                            for (const item of existingLocal) {
+                                if (item.synced !== false) {
+                                    const keyToDel = item.id ?? item.local_id ?? (mod.key ? item[mod.key] : null);
+                                    if (keyToDel !== null && keyToDel !== undefined) {
+                                        await cleanStore.delete(keyToDel);
+                                    }
+                                }
+                            }
+                            await txClean.done;
+                        }
+                    } catch {
+                        // ignore
+                    }
                     continue;
                 }
 
@@ -1636,6 +1675,44 @@ export const saveInterdicaoOffline = async (data) => {
 
     return localId
 }
+
+export const getActiveTenantIdFromSession = () => {
+    try {
+        const raw = localStorage.getItem('userProfile');
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.tenant_id) return parsed.tenant_id;
+        }
+    } catch {
+        // ignore
+    }
+    return '00000000-0000-0000-0000-000000000000';
+};
+
+export const clearAllTenantLocalData = async () => {
+    try {
+        const db = await initDB();
+        const allStores = Array.from(db.objectStoreNames);
+        if (allStores.length > 0) {
+            const tx = db.transaction(allStores, 'readwrite');
+            for (const s of allStores) {
+                await tx.objectStore(s).clear();
+            }
+            await tx.done;
+        }
+    } catch (err) {
+        console.warn('[DB] Erro ao limpar IndexedDB na troca de cliente:', err);
+    }
+
+    try {
+        localStorage.removeItem('sigerd_cache_bairros_v1');
+        localStorage.removeItem('sigerd_cache_logradouros_v1');
+        localStorage.removeItem('sigerd_active_tenant_v1');
+    } catch {
+        // ignore
+    }
+    _lastPullTime = 0;
+};
 
 export const clearLocalData = async () => {
     const db = await initDB()

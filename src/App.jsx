@@ -12,7 +12,7 @@ import Login from './pages/Login'
 import Menu from './pages/Menu'
 import ProtectedRoute from './components/ProtectedRoute'
 import { supabase } from './services/supabase'
-import { pullAllData } from './services/db'
+import { pullAllData, clearAllTenantLocalData } from './services/db'
 import { getLatestDraftRedap } from './services/redapDb'
 import Sidebar from './components/Sidebar'
 import DesktopHeader from './components/DesktopHeader'
@@ -23,6 +23,8 @@ import { OperacaoProvider } from './contexts/OperacaoContext'
 import { NotificationProvider } from './contexts/NotificationContext'
 import { TenantProvider } from './contexts/TenantContext'
 import { isRedapSubdomain, isRedapStandalonePath } from './utils/redapDomain'
+import { isAdminSubdomain, isAdminStandalonePath } from './utils/adminDomain'
+import { isStrictSuperAdmin, DEFAULT_TENANT_ID } from './services/tenantService'
 
 
 // Lazy loaded components
@@ -154,13 +156,20 @@ const AppContent = ({
     const isTvMode = location.search.includes('tvMode=true');
     const isRedapHost = isRedapSubdomain();
     const isRedapPortal = isRedapStandalonePath(location.pathname);
-    const hideMainChrome = isPrintPage || isTvMode || isRedapPortal;
+    const isAdminHost = isAdminSubdomain();
+    const isAdminPortal = isAdminStandalonePath(location.pathname);
+    const isUserSuperAdmin = isStrictSuperAdmin(userProfile);
+    const hideMainChrome = isPrintPage || isTvMode || isRedapPortal || isAdminPortal;
 
     useEffect(() => {
         if (!isPrintPage) {
-            document.title = isRedapPortal ? 'SIGERD • REDAP' : 'SIGERD WEB';
+            document.title = isAdminPortal
+                ? 'SIGERD • Administração Multi-Tenant'
+                : isRedapPortal
+                    ? 'SIGERD • REDAP'
+                    : 'SIGERD WEB';
         }
-    }, [location.pathname, isPrintPage, isRedapPortal]);
+    }, [location.pathname, isPrintPage, isRedapPortal, isAdminPortal]);
 
     useEffect(() => {
         const checkRedirect = async () => {
@@ -217,7 +226,7 @@ const AppContent = ({
     }
 
     return (
-        <OperacaoProvider municipioId={userProfile?.municipio_id || '00000000-0000-0000-0000-000000000000'}>
+        <OperacaoProvider municipioId={userProfile?.tenant_id || userProfile?.municipio_id || DEFAULT_TENANT_ID}>
             <div className={`app-container ${isDarkMode ? 'dark' : ''} ${isPrintPage ? '!h-auto !overflow-visible' : ''}`}>
             <SyncBackground />
             <PWAUpdater />
@@ -249,7 +258,7 @@ const AppContent = ({
                     )}
 
                     {/* Main Content Area */}
-                    <main className={isPrintPage ? "" : isRedapPortal ? "flex-1 overflow-y-auto" : "main-content"}>
+                    <main className={isPrintPage ? "" : (isRedapPortal || isAdminPortal) ? "flex-1 overflow-y-auto" : "main-content"}>
                         <Suspense fallback={
                             <div className="flex flex-col items-center justify-center p-20 gap-3">
                                 <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
@@ -258,7 +267,18 @@ const AppContent = ({
                         }>
                             <Routes>
                                 <Route path="/" element={
-                                    isRedapHost ? (
+                                    isAdminHost ? (
+                                        isUserSuperAdmin ? (
+                                            <SuperAdminPage />
+                                        ) : (
+                                            <div className="min-h-screen flex items-center justify-center p-8 text-center">
+                                                <div className="max-w-md space-y-2">
+                                                    <h2 className="text-lg font-black text-rose-600 uppercase">Acesso Restrito</h2>
+                                                    <p className="text-xs text-slate-500">Este portal administrativo multi-tenant é exclusivo para usuários com perfil <strong>SuperAdmin</strong>.</p>
+                                                </div>
+                                            </div>
+                                        )
+                                    ) : isRedapHost ? (
                                         <ProtectedRoute user={userProfile} allowedRoles={REDAP_ROLES}>
                                             <RedapLayout onLogout={handleLogout}>
                                                 <RedapPortalDashboard />
@@ -366,9 +386,16 @@ const AppContent = ({
                                     </ProtectedRoute>
                                 } />
                                 <Route path="/admin/clientes" element={
-                                    <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'admin', 'SuperAdmin', 'super_admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil']}>
+                                    isUserSuperAdmin ? (
                                         <SuperAdminPage />
-                                    </ProtectedRoute>
+                                    ) : (
+                                        <div className="min-h-screen flex items-center justify-center p-8 text-center">
+                                            <div className="max-w-md space-y-2">
+                                                <h2 className="text-lg font-black text-rose-600 uppercase">Acesso Restrito</h2>
+                                                <p className="text-xs text-slate-500">O painel Multi-Tenant é exclusivo para usuários com perfil <strong>SuperAdmin</strong>.</p>
+                                            </div>
+                                        </div>
+                                    )
                                 } />
                                 <Route path="/georescue/dados" element={
                                     <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Redap_Geral']}>
@@ -915,9 +942,19 @@ function App() {
                     role: result.data.role || 'Agente de Defesa Civil',
                     permissions: permissions 
                 };
+                const prevTenantId = localStorage.getItem('sigerd_last_tenant_id');
+                const nextTenantId = fresh.tenant_id || DEFAULT_TENANT_ID;
                 setUserProfile(fresh);
                 localStorage.setItem('userProfile', JSON.stringify(fresh));
-                // console.log('[Profile] Refreshed from server:', fresh.full_name);
+
+                if (prevTenantId && prevTenantId !== nextTenantId) {
+                    console.log(`[Profile] Tenant alterado (${prevTenantId} -> ${nextTenantId}). Limpando dados locais...`);
+                    await clearAllTenantLocalData();
+                    localStorage.setItem('sigerd_last_tenant_id', nextTenantId);
+                    pullAllData(true).catch(e => console.warn('[Profile] Pull após troca de tenant falhou:', e));
+                } else {
+                    localStorage.setItem('sigerd_last_tenant_id', nextTenantId);
+                }
             }
         }).catch(err => console.warn('[Profile] Background refresh failed:', err));
     }
@@ -952,12 +989,17 @@ function App() {
 
 
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
         if (!navigator.onLine) {
             alert('🚫 Você está offline!\n\nNão é seguro sair agora...')
             return
         }
-        // custom modal confirmation is handled at triggering components (Menu, Sidebar)
+        // Limpa sessão Supabase + IndexedDB + caches do cliente atual para evitar vazamento entre clientes
+        try {
+            await supabase.auth.signOut();
+        } catch (e) { /* ignore */ }
+        await clearAllTenantLocalData();
+        localStorage.removeItem('sigerd_last_tenant_id');
         localStorage.removeItem('auth')
         localStorage.removeItem('userProfile')
         setIsAuthenticated(false)

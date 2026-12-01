@@ -1,5 +1,6 @@
-import { supabase } from './supabase'
+import { supabase, createIsolatedAuthClient } from './supabase'
 import { isAdmin } from '../utils/permissions'
+import { DEFAULT_TENANT_ID } from './tenantService'
 
 /**
  * List all users in the system
@@ -57,21 +58,36 @@ export const createUser = async (userData) => {
             return { data: null, error: { message: 'Acesso negado. Apenas administradores podem criar usuários.' } }
         }
 
-        const { email, password, full_name, role, matricula, cargo } = userData
+        const { email, password, full_name, role, matricula, cargo, tenant_id, is_super_admin } = userData
 
         // Validate required fields
         if (!email || !password || !full_name || !role) {
             return { data: null, error: { message: 'Email, senha, nome e perfil são obrigatórios.' } }
         }
 
-        // Create auth user
-        const { data: authData, error: authError } = await supabase.auth.signUp({
+        // Get current user (Admin / SuperAdmin) before signUp
+        const { data: { user: currentUser } } = await supabase.auth.getUser()
+        let resolvedTenantId = tenant_id || null
+        if (!resolvedTenantId && currentUser?.id) {
+            const { data: myProfile } = await supabase
+                .from('profiles')
+                .select('tenant_id')
+                .eq('id', currentUser.id)
+                .single()
+            resolvedTenantId = myProfile?.tenant_id || DEFAULT_TENANT_ID
+        }
+        if (!resolvedTenantId) resolvedTenantId = DEFAULT_TENANT_ID
+
+        // Create auth user usando client isolado para NÃO derrubar a sessão do Admin/SuperAdmin
+        const isolatedClient = createIsolatedAuthClient()
+        const { data: authData, error: authError } = await isolatedClient.auth.signUp({
             email,
             password,
             options: {
                 data: {
                     full_name,
-                    role  // Passado como metadata para o trigger
+                    role,
+                    tenant_id: resolvedTenantId,
                 }
             }
         })
@@ -82,37 +98,42 @@ export const createUser = async (userData) => {
             throw new Error('Falha ao criar usuário')
         }
 
-        // Get current user for created_by field
-        const { data: { user: currentUser } } = await supabase.auth.getUser()
-
         // Aguarda um momento para o trigger do Supabase criar o profile primeiro
         await new Promise(resolve => setTimeout(resolve, 800))
 
         // Força o upsert com onConflict para sobrescrever qualquer valor padrão criado pelo trigger
+        const profilePayload = {
+            id: authData.user.id,
+            full_name,
+            email,
+            matricula: matricula || null,
+            cargo: cargo || null,
+            role,
+            tenant_id: resolvedTenantId,
+            is_super_admin: Boolean(is_super_admin),
+            permissions: userData.permissions || null,
+            is_active: true,
+            created_by: currentUser?.id,
+            updated_at: new Date().toISOString()
+        }
+
         const { error: upsertError } = await supabase
             .from('profiles')
-            .upsert({
-                id: authData.user.id,
-                full_name,
-                matricula: matricula || null,
-                cargo: cargo || null,
-                role,
-                permissions: userData.permissions || null,
-                is_active: true,
-                created_by: currentUser?.id,
-                updated_at: new Date().toISOString()
-            }, { onConflict: 'id' })
+            .upsert(profilePayload, { onConflict: 'id' })
 
         if (upsertError) throw upsertError
 
-        // UPDATE explícito para garantir o role correto (caso trigger tenha sobrescrito)
+        // UPDATE explícito para garantir role e tenant_id corretos (caso trigger tenha sobrescrito)
         const { data: profileData, error: profileError } = await supabase
             .from('profiles')
             .update({
                 role,
                 full_name,
+                email,
                 matricula: matricula || null,
                 cargo: cargo || null,
+                tenant_id: resolvedTenantId,
+                is_super_admin: Boolean(is_super_admin),
                 permissions: userData.permissions || null,
                 is_active: true,
                 updated_at: new Date().toISOString()

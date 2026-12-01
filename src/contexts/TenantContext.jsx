@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import {
     DEFAULT_TENANT_ID,
     DEFAULT_TENANT_FALLBACK,
+    isStrictSuperAdmin,
     getTenantById,
     listTenants,
 } from '../services/tenantService';
@@ -32,12 +33,7 @@ export const TenantProvider = ({ userProfile, children }) => {
     const [tableMissing, setTableMissing] = useState(false);
     const [loading, setLoading] = useState(false);
 
-    const isSuperAdmin = Boolean(
-        userProfile?.is_super_admin ||
-        ['superadmin', 'super_admin', 'admin', 'administrador'].includes(
-            String(userProfile?.role || '').toLowerCase()
-        )
-    );
+    const isSuperAdmin = isStrictSuperAdmin(userProfile);
 
     const activeTenantId = tenant?.id || userProfile?.tenant_id || DEFAULT_TENANT_ID;
 

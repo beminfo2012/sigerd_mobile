@@ -7,6 +7,8 @@ import ConfirmModal from '../../components/ConfirmModal'
 import { toast } from '../../components/ToastNotification'
 import { useNavigate } from 'react-router-dom'
 import { openRedapPortal } from '../../utils/redapDomain'
+import { openAdminPortal } from '../../utils/adminDomain'
+import { isStrictSuperAdmin } from '../../services/tenantService'
 
 const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode }) => {
     const navigate = useNavigate()
@@ -549,20 +551,22 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                                 </div>
                             </button>
 
-                            <button
-                                onClick={() => navigate('/admin/clientes')}
-                                className="w-full p-5 flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
-                            >
-                                <div className="flex items-center">
-                                    <div className="p-3 bg-blue-50 dark:bg-blue-950/40 text-blue-600 rounded-2xl mr-4">
-                                        <Building2 size={22} />
+                            {isStrictSuperAdmin(userProfile) && (
+                                <button
+                                    onClick={() => openAdminPortal('/admin/clientes')}
+                                    className="w-full p-5 flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
+                                >
+                                    <div className="flex items-center">
+                                        <div className="p-3 bg-blue-50 dark:bg-blue-950/40 text-blue-600 rounded-2xl mr-4">
+                                            <Building2 size={22} />
+                                        </div>
+                                        <div className="flex-1">
+                                            <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Administração Multi-Tenant</span>
+                                            <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest leading-tight">SuperAdmin • Abre em Nova Página (Subdomínio)</span>
+                                        </div>
                                     </div>
-                                    <div className="flex-1">
-                                        <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Administração Multi-Tenant</span>
-                                        <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest leading-tight">Clientes, Municípios e Configurações Gerais</span>
-                                    </div>
-                                </div>
-                            </button>
+                                </button>
+                            )}
 
                             <button
                                 onClick={() => navigate('/perfis')}

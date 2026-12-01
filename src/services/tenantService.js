@@ -2,6 +2,17 @@ import { supabase } from './supabase';
 
 export const DEFAULT_TENANT_ID = '00000000-0000-0000-0000-000000000000';
 
+/**
+ * Verifica estritamente se o usuário possui perfil SuperAdmin.
+ * Admins comuns de um cliente NÃO têm acesso ao painel Multi-Tenant.
+ */
+export const isStrictSuperAdmin = (userProfile) => {
+    if (!userProfile) return false;
+    if (userProfile.is_super_admin === true) return true;
+    const role = String(userProfile.role || '').trim().toLowerCase();
+    return role === 'superadmin' || role === 'super_admin' || role === 'super admin';
+};
+
 export const DEFAULT_TENANT_FALLBACK = {
     id: DEFAULT_TENANT_ID,
     slug: 'santa-maria-de-jetiba',
@@ -230,6 +241,18 @@ export const toggleTenantActive = async (id, ativo) => {
 // ======================== MÉTRICAS POR TENANT ========================
 
 export const getTenantMetrics = async (tenantId) => {
+    // 1. Tenta via RPC SECURITY DEFINER (funciona mesmo com RLS estrito nas tabelas operacionais)
+    try {
+        const { data, error } = await supabase.rpc('get_tenant_metrics_admin', {
+            p_tenant_id: tenantId,
+        });
+        if (!error && data && typeof data === 'object') {
+            return data;
+        }
+    } catch {
+        // Fallback abaixo caso a RPC ainda não tenha sido aplicada
+    }
+
     const safeCount = async (table) => {
         try {
             const { count, error } = await supabase

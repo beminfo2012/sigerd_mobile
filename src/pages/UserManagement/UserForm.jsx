@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react'
-import { ArrowLeft, Save, Eye, EyeOff, Shield, User, Mail, Lock, Hash, ToggleLeft, ToggleRight } from 'lucide-react'
+import React, { useState, useEffect, useMemo, useContext } from 'react'
+import { ArrowLeft, Save, Eye, EyeOff, Shield, User, Mail, Lock, Hash, ToggleLeft, ToggleRight, Building2 } from 'lucide-react'
 import { createUser, updateUser, deactivateUser, reactivateUser, updateUserPassword } from '../../services/userService'
 import { listProfiles } from '../../services/profileService'
+import { listTenants, isStrictSuperAdmin, DEFAULT_TENANT_ID } from '../../services/tenantService'
+import { UserContext } from '../../App'
 import { useToast } from '../../components/ToastNotification'
 
 // ─── Grupos de perfil base para seleção visual ───────────────────────────────
@@ -63,11 +65,14 @@ const REDAP_SECRETARIAS = [
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 const UserForm = ({ user, onClose }) => {
+    const currentUserProfile = useContext(UserContext)
+    const isSuperAdmin = isStrictSuperAdmin(currentUserProfile)
     const isEditMode = !!user
     const [loading, setLoading] = useState(false)
     const [showPassword, setShowPassword] = useState(false)
     const { toast } = useToast()
 
+    const [tenants, setTenants] = useState([])
     const [formData, setFormData] = useState({
         full_name: user?.full_name || '',
         email: user?.email || '',
@@ -75,6 +80,7 @@ const UserForm = ({ user, onClose }) => {
         matricula: user?.matricula || '',
         cargo: user?.cargo || '',
         role: user?.role || 'Agente de Defesa Civil',
+        tenant_id: user?.tenant_id || currentUserProfile?.tenant_id || DEFAULT_TENANT_ID,
         is_active: user?.is_active !== false,
     })
 
@@ -91,8 +97,13 @@ const UserForm = ({ user, onClose }) => {
         }).finally(() => {
             if (mounted) setLoadingProfiles(false)
         })
+        if (isSuperAdmin) {
+            listTenants().then(({ data }) => {
+                if (mounted && Array.isArray(data)) setTenants(data)
+            }).catch(() => {})
+        }
         return () => { mounted = false }
-    }, [])
+    }, [isSuperAdmin])
 
     const dynamicRoleGroups = useMemo(() => {
         const dbByKey = new Map(dbProfiles.map(p => [p.role_key, p]))
@@ -188,6 +199,7 @@ const UserForm = ({ user, onClose }) => {
                     cargo: formData.cargo,
                     role: formData.role,
                     is_active: formData.is_active,
+                    ...(isSuperAdmin && formData.tenant_id ? { tenant_id: formData.tenant_id } : {}),
                 }
                 const { error } = await updateUser(user.id, updates)
                 if (error) { toast.error('Erro', `Não foi possível atualizar o usuário: ${error.message}`); return }
@@ -242,6 +254,33 @@ const UserForm = ({ user, onClose }) => {
             </div>
 
             <div className="space-y-4">
+                {/* Cliente / Município (visível apenas para SuperAdmin) */}
+                {isSuperAdmin && (
+                    <div className="bg-white rounded-[24px] p-5 shadow-sm border border-blue-200">
+                        <label className="block text-[10px] font-black text-blue-600 uppercase tracking-widest mb-3 px-1 flex items-center gap-2">
+                            <Building2 size={12} /> Cliente / Município Vinculado *
+                        </label>
+                        <select
+                            value={formData.tenant_id || DEFAULT_TENANT_ID}
+                            onChange={(e) => setFormData(p => ({ ...p, tenant_id: e.target.value }))}
+                            className="w-full bg-slate-50 p-4 rounded-2xl border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500/20 font-bold text-slate-800"
+                        >
+                            {tenants.length === 0 ? (
+                                <option value={DEFAULT_TENANT_ID}>Município de Santa Maria de Jetibá (ES)</option>
+                            ) : (
+                                tenants.map(t => (
+                                    <option key={t.id} value={t.id}>
+                                        {t.nome_curto || t.nome} ({t.uf})
+                                    </option>
+                                ))
+                            )}
+                        </select>
+                        <p className="text-[10px] text-slate-400 font-medium mt-2 px-1">
+                            Este usuário enxergará e registrará dados exclusivamente neste cliente.
+                        </p>
+                    </div>
+                )}
+
                 {/* Nome Completo */}
                 <div className="bg-white rounded-[24px] p-5 shadow-sm border border-slate-100">
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 px-1 flex items-center gap-2">
