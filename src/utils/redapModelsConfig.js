@@ -330,6 +330,45 @@ export const getModelForSecretaria = (secretariaKey, customModels = []) => {
     };
 };
 
+export const MIN_PHOTO_CAPTION_VALID_CHARS = 20;
+
+/**
+ * Conta apenas letras (incluindo acentuadas) e números na legenda da foto,
+ * desconsiderando espaços, pontos, vírgulas, traços e quaisquer caracteres especiais.
+ */
+export const countValidCaptionChars = (text = '') => {
+    return String(text || '').replace(/[^\p{L}\p{N}]/gu, '').length;
+};
+
+/**
+ * Verifica se o relatório possui registros efetivos de Danos ou Prejuízos.
+ * Quando verdadeiro, a inserção de ao menos uma fotografia passa a ser obrigatória.
+ */
+export const hasReportDanosOrPrejuizos = ({ report, danos = [], prejuizos = [] }) => {
+    const comp = report?.dados_complementares || {};
+    const isAbsent = (v) =>
+        v === SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA ||
+        v === SITUACAO_INFORMACAO.NAO_SE_APLICA;
+
+    const hasDanosHumanos =
+        !isAbsent(comp.situacao_danos_humanos) &&
+        danos.some(d => d.secao === 'DANOS_HUMANOS' && Number(d.quantidade) > 0);
+
+    const hasDanosInfra =
+        !isAbsent(comp.situacao_danos_infraestrutura) &&
+        danos.some(d => d.secao !== 'DANOS_HUMANOS');
+
+    const hasPrejPub =
+        !isAbsent(comp.situacao_prejuizos) &&
+        prejuizos.some(p => (p.tipo_prejuizo || 'PUBLICO') === 'PUBLICO');
+
+    const hasPrejPriv =
+        !isAbsent(comp.situacao_prejuizos_privados) &&
+        prejuizos.some(p => p.tipo_prejuizo === 'PRIVADO');
+
+    return hasDanosHumanos || hasDanosInfra || hasPrejPub || hasPrejPriv;
+};
+
 /**
  * Calcula o percentual de completude (0-100%) de forma independente do status (Seção 4.1).
  */
@@ -398,8 +437,15 @@ export const calculateReportProgress = ({
     // 6. Textos (Introdução e Considerações Finais)
     checks.push(Boolean(report?.introducao_texto?.trim()) && Boolean(report?.consideracoes_texto?.trim()));
 
-    // 7. Relatório Fotográfico (ou declaração de ausência)
-    const hasFotos = anexos.length > 0 || comp.sem_fotos_justificativa === true;
+    // 7. Relatório Fotográfico (obrigatório quando há Danos ou Prejuízos; opcional caso contrário)
+    // Qualquer foto anexada exige legenda válida (>= 20 caracteres alfanuméricos).
+    const fotosObrigatorias = hasReportDanosOrPrejuizos({ report, danos, prejuizos });
+    const todasLegendasValidas = anexos.every(
+        (a) => countValidCaptionChars(a.descricao) >= MIN_PHOTO_CAPTION_VALID_CHARS
+    );
+    const hasFotos = fotosObrigatorias
+        ? (anexos.length > 0 && todasLegendasValidas)
+        : (anexos.length === 0 || todasLegendasValidas);
     checks.push(hasFotos);
 
     const done = checks.filter(Boolean).length;
@@ -416,6 +462,7 @@ export const validateReportForSubmission = ({
     equipes = [],
     recursos = [],
     despesas = [],
+    anexos = [],
     pendencias = [],
     modelConfig = {},
 }) => {
@@ -496,6 +543,21 @@ export const validateReportForSubmission = ({
     if (hasNegPrej) {
         errors.push('Existem valores negativos na seção de Prejuízos Econômicos.');
     }
+
+    // Validação do Relatório Fotográfico e Legendas
+    const fotosObrigatorias = hasReportDanosOrPrejuizos({ report, danos, prejuizos });
+    if (fotosObrigatorias && anexos.length === 0) {
+        errors.push('É obrigatório anexar ao menos uma fotografia na etapa de Fotos quando houver registro de Danos ou Prejuízos.');
+    }
+
+    anexos.forEach((foto, idx) => {
+        const validCount = countValidCaptionChars(foto.descricao);
+        if (validCount < MIN_PHOTO_CAPTION_VALID_CHARS) {
+            errors.push(
+                `Foto #${idx + 1}: a legenda é obrigatória e deve ter no mínimo ${MIN_PHOTO_CAPTION_VALID_CHARS} caracteres válidos (apenas letras e números, sem espaços ou caracteres especiais — atual: ${validCount}/${MIN_PHOTO_CAPTION_VALID_CHARS}).`
+            );
+        }
+    });
 
     const openPendencias = pendencias.filter(p => p.situacao === 'ABERTA');
     if (report?.status === 'DEVOLVIDO' && openPendencias.length > 0) {

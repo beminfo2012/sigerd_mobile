@@ -11,12 +11,16 @@ import {
     REDAP_REPORT_STATUS,
     SITUACAO_INFORMACAO,
     PREJUIZOS_PRIVADOS_SUGESTOES,
+    MIN_PHOTO_CAPTION_VALID_CHARS,
+    countValidCaptionChars,
+    hasReportDanosOrPrejuizos,
     getModelForSecretaria,
     calculateReportProgress,
     validateReportForSubmission,
     formatBRL,
 } from '../../utils/redapModelsConfig';
 import AtuacaoOrgaoSection from './components/AtuacaoOrgaoSection';
+import CurrencyInput from './components/CurrencyInput';
 import { compressImage } from '../../utils/imageOptimizer';
 import { useToast } from '../../components/ToastNotification';
 import { useLocalidades } from '../../hooks/useLocalidades';
@@ -371,7 +375,7 @@ const RedapReportWizard = () => {
 
     const handleSubmitReport = async () => {
         const errs = validateReportForSubmission({
-            report, danos, prejuizos, equipes, recursos, despesas, pendencias, modelConfig: modelCfg,
+            report, danos, prejuizos, equipes, recursos, despesas, anexos, pendencias, modelConfig: modelCfg,
         });
         setValidationErrors(errs);
         if (errs.length > 0) {
@@ -781,14 +785,11 @@ const RedapReportWizard = () => {
                                                     </div>
                                                     <div>
                                                         <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">Valor Estimado (R$)</label>
-                                                        <input
-                                                            type="number"
-                                                            min="0"
-                                                            step="0.01"
+                                                        <CurrencyInput
                                                             disabled={isReadOnly}
-                                                            placeholder="0,00"
+                                                            placeholder="R$ 0,00"
                                                             value={d.valor_estimado ?? ''}
-                                                            onChange={(e) => updateDano(d.id, 'valor_estimado', e.target.value === '' ? '' : Math.max(0, Number(e.target.value) || 0))}
+                                                            onChange={(val) => updateDano(d.id, 'valor_estimado', val)}
                                                             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-black text-right outline-none"
                                                         />
                                                     </div>
@@ -910,14 +911,11 @@ const RedapReportWizard = () => {
                                                     </div>
                                                     <div className="sm:col-span-2">
                                                         <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">Valor Estimado (R$)</label>
-                                                        <input
-                                                            type="number"
-                                                            min="0"
-                                                            step="0.01"
+                                                        <CurrencyInput
                                                             disabled={isReadOnly}
-                                                            placeholder="0,00"
+                                                            placeholder="R$ 0,00"
                                                             value={p.valor_estimado ?? ''}
-                                                            onChange={(e) => updatePrejuizo(p.id, 'valor_estimado', e.target.value === '' ? '' : Math.max(0, Number(e.target.value) || 0))}
+                                                            onChange={(val) => updatePrejuizo(p.id, 'valor_estimado', val)}
                                                             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-black text-right outline-none"
                                                         />
                                                     </div>
@@ -1047,14 +1045,11 @@ const RedapReportWizard = () => {
                                                     </div>
                                                     <div className="sm:col-span-2">
                                                         <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">Valor Estimado (R$)</label>
-                                                        <input
-                                                            type="number"
-                                                            min="0"
-                                                            step="0.01"
+                                                        <CurrencyInput
                                                             disabled={isReadOnly}
-                                                            placeholder="0,00"
+                                                            placeholder="R$ 0,00"
                                                             value={p.valor_estimado ?? ''}
-                                                            onChange={(e) => updatePrejuizo(p.id, 'valor_estimado', e.target.value === '' ? '' : Math.max(0, Number(e.target.value) || 0))}
+                                                            onChange={(val) => updatePrejuizo(p.id, 'valor_estimado', val)}
                                                             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-black text-right outline-none"
                                                         />
                                                     </div>
@@ -1128,12 +1123,25 @@ const RedapReportWizard = () => {
                 )}
 
                 {/* ETAPA 5: RELATÓRIO FOTOGRÁFICO */}
-                {stepIdx === 4 && (
+                {stepIdx === 4 && (() => {
+                    const fotosObrigatorias = hasReportDanosOrPrejuizos({ report, danos, prejuizos });
+                    return (
                     <div className="space-y-4">
                         <div className="flex items-center justify-between flex-wrap gap-3">
                             <div>
-                                <h2 className="text-base font-black uppercase tracking-tight">Relatório Fotográfico e Evidências</h2>
-                                <p className="text-xs text-slate-500">Fotos comprimidas automaticamente com data e coordenadas GPS (quando autorizadas).</p>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <h2 className="text-base font-black uppercase tracking-tight">Relatório Fotográfico e Evidências</h2>
+                                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                        fotosObrigatorias
+                                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
+                                            : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                                    }`}>
+                                        {fotosObrigatorias ? 'Obrigatório (há danos/prejuízos)' : 'Opcional (sem danos/prejuízos)'}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Fotos comprimidas automaticamente com data e coordenadas GPS. Toda foto anexada exige legenda com no mínimo {MIN_PHOTO_CAPTION_VALID_CHARS} caracteres válidos (apenas letras e números).
+                                </p>
                             </div>
                             {!isReadOnly && (
                                 <div>
@@ -1157,30 +1165,42 @@ const RedapReportWizard = () => {
                             )}
                         </div>
 
+                        {fotosObrigatorias && anexos.length === 0 && (
+                            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200">
+                                <AlertTriangle size={16} className="shrink-0 mt-0.5 text-rose-600" />
+                                <div>
+                                    <strong>Foto obrigatória:</strong> foram registrados Danos ou Prejuízos neste relatório. Anexe ao menos uma fotografia com legenda descritiva (mínimo {MIN_PHOTO_CAPTION_VALID_CHARS} letras/números) para concluir o envio.
+                                </div>
+                            </div>
+                        )}
+
                         {anexos.length === 0 ? (
                             <div className="p-8 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-3">
                                 <Camera size={28} className="mx-auto text-slate-300" />
-                                <p className="text-xs text-slate-400 font-semibold">Nenhuma fotografia anexada ainda.</p>
-                                {!isReadOnly && (
-                                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={Boolean(comp.sem_fotos_justificativa)}
-                                            onChange={(e) => updateComp('sem_fotos_justificativa', e.target.checked)}
-                                            className="rounded accent-blue-600"
-                                        />
-                                        Declaro que não há registros fotográficos disponíveis para este relatório
-                                    </label>
-                                )}
+                                <p className="text-xs text-slate-500 font-semibold">
+                                    {fotosObrigatorias
+                                        ? 'Nenhuma fotografia anexada. Adicione ao menos 1 foto para comprovar os danos/prejuízos.'
+                                        : 'Nenhuma fotografia anexada. Como não há danos ou prejuízos registrados, o envio de fotos é opcional.'}
+                                </p>
                             </div>
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {anexos.map(foto => (
-                                    <div key={foto.id} className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800/50 flex flex-col">
+                                {anexos.map((foto, fotoIdx) => {
+                                    const validChars = countValidCaptionChars(foto.descricao);
+                                    const isCaptionValid = validChars >= MIN_PHOTO_CAPTION_VALID_CHARS;
+                                    return (
+                                    <div key={foto.id} className={`rounded-2xl border overflow-hidden bg-slate-50 dark:bg-slate-800/50 flex flex-col ${
+                                        isCaptionValid
+                                            ? 'border-emerald-300 dark:border-emerald-800'
+                                            : 'border-rose-300 dark:border-rose-800'
+                                    }`}>
                                         <div className="h-44 bg-slate-200 dark:bg-slate-900 relative">
                                             {foto.url_preview && (
                                                 <img src={foto.url_preview} alt={foto.descricao || 'Foto'} className="w-full h-full object-cover" />
                                             )}
+                                            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-slate-900/75 text-white text-[10px] font-black">
+                                                Foto #{fotoIdx + 1}
+                                            </span>
                                             {!isReadOnly && (
                                                 <button
                                                     type="button"
@@ -1200,24 +1220,45 @@ const RedapReportWizard = () => {
                                                     </span>
                                                 )}
                                             </div>
-                                            <input
-                                                type="text"
-                                                disabled={isReadOnly}
-                                                value={foto.descricao || ''}
-                                                onChange={(e) => {
-                                                    markDirty();
-                                                    setAnexos(prev => prev.map(a => (a.id === foto.id ? { ...a, descricao: e.target.value } : a)));
-                                                }}
-                                                placeholder="Legenda / vínculo com ocorrência..."
-                                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none"
-                                            />
+                                            <div>
+                                                <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                                                    Legenda obrigatória *
+                                                </label>
+                                                <textarea
+                                                    rows={2}
+                                                    disabled={isReadOnly}
+                                                    value={foto.descricao || ''}
+                                                    onChange={(e) => {
+                                                        markDirty();
+                                                        setAnexos(prev => prev.map(a => (a.id === foto.id ? { ...a, descricao: e.target.value } : a)));
+                                                    }}
+                                                    placeholder="Descreva objetivamente o local e o dano registrado..."
+                                                    className={`w-full px-2.5 py-1.5 rounded-lg border bg-white dark:bg-slate-900 text-xs outline-none resize-none ${
+                                                        isCaptionValid
+                                                            ? 'border-emerald-300 dark:border-emerald-700 focus:border-emerald-500'
+                                                            : 'border-rose-300 dark:border-rose-700 focus:border-rose-500'
+                                                    }`}
+                                                />
+                                                <div className={`mt-1 flex items-center justify-between text-[10px] font-bold ${
+                                                    isCaptionValid ? 'text-emerald-600' : 'text-rose-600'
+                                                }`}>
+                                                    <span>
+                                                        {isCaptionValid
+                                                            ? `Legenda válida (${validChars} caracteres)`
+                                                            : `Mínimo ${MIN_PHOTO_CAPTION_VALID_CHARS} letras/números (faltam ${MIN_PHOTO_CAPTION_VALID_CHARS - validChars})`}
+                                                    </span>
+                                                    <span>{validChars}/{MIN_PHOTO_CAPTION_VALID_CHARS}</span>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
-                )}
+                    );
+                })()}
 
                 {/* ETAPA 6: INTRODUÇÃO E CONSIDERAÇÕES FINAIS (IA REVISÁVEL - SEÇÃO 9) */}
                 {stepIdx === 5 && (

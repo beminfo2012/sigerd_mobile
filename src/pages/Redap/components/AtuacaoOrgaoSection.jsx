@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { SITUACAO_INFORMACAO, formatBRL } from '../../../utils/redapModelsConfig';
 import BairrosMultiSelectModal from './BairrosMultiSelectModal';
+import CurrencyInput from './CurrencyInput';
 
 /**
  * Converte a lista estruturada de Ações em projeções planas para as tabelas filhas
@@ -791,13 +792,10 @@ const AtuacaoOrgaoSection = ({
                                                                         />
                                                                     </div>
                                                                     <div className="sm:col-span-2">
-                                                                        <input
-                                                                            type="number"
-                                                                            min="0"
-                                                                            step="0.01"
+                                                                        <CurrencyInput
                                                                             disabled={readOnly}
-                                                                            value={v.valor ?? 0}
-                                                                            onChange={(e) => updateValor(acao.id, v.id, 'valor', Math.max(0, Number(e.target.value) || 0))}
+                                                                            value={v.valor ?? ''}
+                                                                            onChange={(val) => updateValor(acao.id, v.id, 'valor', val === '' ? 0 : val)}
                                                                             placeholder="R$ 0,00"
                                                                             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-black text-right outline-none"
                                                                         />
