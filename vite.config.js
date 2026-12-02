@@ -82,11 +82,11 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/cemaden/, '')
       },
       '/api/importar_pdf': {
-        target: 'https://sigerd-mobile.vercel.app',
+        target: 'https://www.sigerd.app',
         changeOrigin: true
       },
       '/api': {
-        target: 'https://sigerd-mobile.vercel.app', // Fallback para produção para evitar o erro local
+        target: 'https://www.sigerd.app', // Fallback para produção para evitar o erro local
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, '/api')
       }

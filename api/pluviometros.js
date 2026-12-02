@@ -99,22 +99,75 @@ export default async function handler(request, response) {
         }
     };
 
+    const fetchCemadenMapaInterativoCoords = async () => {
+        const endpoints = [
+            'https://resources.cemaden.gov.br/dados/311_24.json',
+            'https://resources.cemaden.gov.br/dados/327mi_24.json',
+        ];
+        const coordsMap = new Map();
+        await Promise.allSettled(
+            endpoints.map(async (ep) => {
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 9000);
+                try {
+                    const res = await fetch(ep, { signal: controller.signal });
+                    clearTimeout(timeout);
+                    if (!res.ok) return;
+                    let text = (await res.text()).trim();
+                    // Strip JSONP wrapper: estacoes([...]);
+                    text = text.replace(/^[a-zA-Z0-9_]+\(/, '').replace(/\);?$/, '');
+                    const parsed = JSON.parse(text);
+                    const list = Array.isArray(parsed) ? (parsed[0]?.estacao || []) : (parsed?.estacao || []);
+                    for (const st of list) {
+                        const lat = parseCoord(st.latitude);
+                        const lng = parseCoord(st.longitude);
+                        if (lat == null || lng == null) continue;
+                        const entry = {
+                            lat,
+                            lng,
+                            codestacao: st.codestacao || null,
+                            cidade: st.cidade || null,
+                            codibge: st.codibge ? String(st.codibge) : null,
+                            acumulado: st.acumulado,
+                        };
+                        if (st.idestacao != null) coordsMap.set(String(st.idestacao).trim(), entry);
+                        if (st.codestacao) coordsMap.set(String(st.codestacao).trim().toUpperCase(), entry);
+                    }
+                } catch (err) {
+                    clearTimeout(timeout);
+                    console.warn(`[CEMADEN-MAPA] Failed ${ep}: ${err.message}`);
+                }
+            })
+        );
+        return coordsMap;
+    };
+
     const fetchCemaden = async () => {
         const url = `https://resources.cemaden.gov.br/graficos/interativo/getJson2.php?uf=${encodeURIComponent(targetUf)}`;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 10000); // 10s timeout
 
         let stations = [];
+        const [apiResSettled, mapaCoordsSettled] = await Promise.allSettled([
+            (async () => {
+                console.log(`[CEMADEN] Fetching UF=${targetUf} IBGE=${targetIbge}...`);
+                const apiResponse = await fetch(url, { signal: controller.signal });
+                clearTimeout(timeout);
+                if (!apiResponse.ok) {
+                    throw new Error(`CEMADEN connection failed: ${apiResponse.status}`);
+                }
+                return apiResponse.json();
+            })(),
+            fetchCemadenMapaInterativoCoords(),
+        ]);
+
+        const mapaCoords = mapaCoordsSettled.status === 'fulfilled' ? mapaCoordsSettled.value : new Map();
+
         try {
-            console.log(`[CEMADEN] Fetching UF=${targetUf} IBGE=${targetIbge}...`);
-            const apiResponse = await fetch(url, { signal: controller.signal });
-            clearTimeout(timeout);
-
-            if (!apiResponse.ok) {
-                throw new Error(`CEMADEN connection failed: ${apiResponse.status}`);
+            if (apiResSettled.status !== 'fulfilled') {
+                throw apiResSettled.reason || new Error('CEMADEN getJson2 failed');
             }
-
-            const data = await apiResponse.json();
+            const data = apiResSettled.value;
             const normTargetCity = normalizeText(targetMunicipio);
             const ibge6 = targetIbge.length >= 6 ? targetIbge.slice(0, 6) : targetIbge;
 
@@ -148,24 +201,34 @@ export default async function handler(request, response) {
                 const n = parseFloat(String(v).replace(',', '.'));
                 return Number.isFinite(n) ? n : 0.0;
             };
-            stations = cityData.map(s => ({
-                id: String(s.codestacao || s.idestacao || '').trim(),
-                name: s.nomeestacao || 'Estação CEMADEN',
-                cidade: s.cidade || targetMunicipio,
-                codibge: String(s.codibge || targetIbge),
-                lat: parseCoord(s.latitude ?? s.lat ?? s.vlr_lat),
-                lon: parseCoord(s.longitude ?? s.lon ?? s.lng ?? s.vlr_lon),
-                acc1hr: parseAcc(s.acc1hr),
-                acc3hr: parseAcc(s.acc3hr),
-                acc6hr: parseAcc(s.acc6hr),
-                acc12hr: parseAcc(s.acc12hr),
-                acc24hr: parseAcc(s.acc24hr),
-                acc48hr: parseAcc(s.acc48hr),
-                acc72hr: parseAcc(s.acc72hr),
-                acc96hr: parseAcc(s.acc96hr),
-                lastUpdate: s.datahoraUltimovalor,
-                type: 'pluviometric'
-            }));
+            stations = cityData.map(s => {
+                const idStr = String(s.codestacao || s.idestacao || '').trim();
+                const mapInfo =
+                    mapaCoords.get(String(s.idestacao ?? '').trim()) ||
+                    mapaCoords.get(idStr.toUpperCase()) ||
+                    null;
+                const lat = parseCoord(s.latitude ?? s.lat ?? s.vlr_lat) ?? mapInfo?.lat ?? null;
+                const lon = parseCoord(s.longitude ?? s.lon ?? s.lng ?? s.vlr_lon) ?? mapInfo?.lng ?? null;
+                return {
+                    id: idStr,
+                    codestacao: mapInfo?.codestacao || s.codestacao || null,
+                    name: s.nomeestacao || 'Estação CEMADEN',
+                    cidade: s.cidade || mapInfo?.cidade || targetMunicipio,
+                    codibge: String(s.codibge || targetIbge),
+                    lat,
+                    lon,
+                    acc1hr: parseAcc(s.acc1hr),
+                    acc3hr: parseAcc(s.acc3hr),
+                    acc6hr: parseAcc(s.acc6hr),
+                    acc12hr: parseAcc(s.acc12hr),
+                    acc24hr: parseAcc(s.acc24hr),
+                    acc48hr: parseAcc(s.acc48hr),
+                    acc72hr: parseAcc(s.acc72hr),
+                    acc96hr: parseAcc(s.acc96hr),
+                    lastUpdate: s.datahoraUltimovalor,
+                    type: 'pluviometric'
+                };
+            });
         } catch (error) {
             clearTimeout(timeout);
             console.warn(`[CEMADEN] getJson2 failed: ${error.message}`);
