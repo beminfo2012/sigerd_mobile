@@ -402,7 +402,7 @@ const EventLogCard = ({ data, rainfall, cemadenAlerts }) => {
 
         generatedEvents.push({ id: `sys-1`, time: new Date(), title: `Sincronização do Sistema`, desc: `Dados atualizados com sucesso via SIGERD e plataformas parceiras`, icon: '🟢', color: 'text-emerald-500' });
 
-        fetch('https://sigerd-mobile.vercel.app/api/boletim-meteorologico?limite=3')
+        fetch('/api/boletim-meteorologico?limite=3')
             .then(res => res.json())
             .then(bolData => {
                 if (bolData && bolData.boletins) {
@@ -2277,7 +2277,7 @@ const BoletinsCard = () => {
         const fetchBoletins = async () => {
             setLoading(true);
             try {
-                const baseURL = 'https://sigerd-mobile.vercel.app';
+                const baseURL = '';
                 const [resMet, resExt] = await Promise.all([
                     fetch(`${baseURL}/api/boletim-meteorologico?limite=10`).catch(() => null),
                     fetch(`${baseURL}/api/boletim-extraordinario?limite=10`).catch(() => null)
@@ -3381,7 +3381,7 @@ const Dashboard = () => {
                         ibge: activeTenantInmet?.codigo_ibge || '3204559',
                         tenant_id: activeTenantInmet?.id || DEFAULT_TENANT_ID,
                     }).toString();
-                    const inmetResp = await fetch(`https://sigerd-mobile.vercel.app/api/inmet?${inmetQs}`).catch(() => null);
+                    const inmetResp = await fetch(`/api/inmet?${inmetQs}`).catch(() => null);
                     if (inmetResp && inmetResp.ok) {
                         const inmetData = await inmetResp.json();
                         if (Array.isArray(inmetData) && inmetData.length > 0) {

@@ -279,8 +279,9 @@ export const api = {
                     const alerts = await inmetResp.json();
                     inmetAlerts = Array.isArray(alerts) ? alerts : [];
                 }
-                // If local API is empty, fetch from production cached API
-                if (inmetAlerts.length === 0) {
+                // Fallback only when running locally (evita CORS em domínios próprios como www.sigerd.app)
+                const isLocalHost = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+                if (inmetAlerts.length === 0 && isLocalHost) {
                     const prodResp = await fetch(`https://sigerd-mobile.vercel.app/api/inmet?${inmetQuery}`).catch(() => null);
                     if (prodResp && prodResp.ok) {
                         const alerts = await prodResp.json();

@@ -230,8 +230,9 @@ const Alerts = () => {
             }
             let validAlerts = Array.isArray(data) ? data : []
 
-            // Fallback to production cached API if local is empty/blocked
-            if (validAlerts.length === 0) {
+            // Fallback to production cached API only when running locally (evita CORS em domínios próprios)
+            const isLocalHost = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+            if (validAlerts.length === 0 && isLocalHost) {
                 const prodResp = await fetch(`https://sigerd-mobile.vercel.app/api/inmet?${queryParams}`).catch(() => null)
                 if (prodResp && prodResp.ok) {
                     const prodData = await prodResp.json()

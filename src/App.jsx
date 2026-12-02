@@ -937,10 +937,6 @@ function App() {
         };
 
         initSession();
-        if (navigator.onLine) {
-            probeAdminSubdomain();
-            probeRedapSubdomain();
-        }
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
             if (event === 'SIGNED_OUT' && navigator.onLine) {
