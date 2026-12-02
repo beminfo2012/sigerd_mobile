@@ -307,7 +307,7 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                                 </button>
                             )}
 
-                            {['Admin', 'Administrador', 'administrador', 'Agente de Defesa Civil', 'Técnico em Edificações', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Secretário', 'admin', 'Operador'].includes(userProfile?.role) && (
+                            {isModuleEnabled('agenda') && ['Admin', 'Administrador', 'administrador', 'Agente de Defesa Civil', 'Técnico em Edificações', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Secretário', 'admin', 'Operador'].includes(userProfile?.role) && (
                                 <button
                                     onClick={() => navigate('/agenda')}
                                     className="w-full p-5 flex items-center justify-between hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
@@ -516,7 +516,7 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                             </button>
                         )}
 
-                        {isModuleEnabled('vistorias') && ['Agente de Defesa Civil', 'Técnico em Edificações', 'admin'].includes(userProfile?.role) && (
+                        {isModuleEnabled('legado') && ['Agente de Defesa Civil', 'Técnico em Edificações', 'admin'].includes(userProfile?.role) && (
                             <button
                                 onClick={() => navigate('/monitoramento/legado')}
                                 className="w-full p-5 flex items-center justify-between hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors text-left"
@@ -574,35 +574,39 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                                 </button>
                             )}
 
-                            <button
-                                onClick={() => navigate('/configuracoes')}
-                                className="w-full p-5 flex items-center justify-between hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
-                            >
-                                <div className="flex items-center">
-                                    <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 rounded-2xl mr-4">
-                                        <Globe size={22} />
+                            {isModuleEnabled('orthofotos') && (
+                                <button
+                                    onClick={() => navigate('/configuracoes')}
+                                    className="w-full p-5 flex items-center justify-between hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
+                                >
+                                    <div className="flex items-center">
+                                        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 rounded-2xl mr-4">
+                                            <Globe size={22} />
+                                        </div>
+                                        <div className="flex-1">
+                                            <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Gerenciar Orthofotos</span>
+                                            <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest leading-tight">Camadas GIS</span>
+                                        </div>
                                     </div>
-                                    <div className="flex-1">
-                                        <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Gerenciar Orthofotos</span>
-                                        <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest leading-tight">Camadas GIS</span>
-                                    </div>
-                                </div>
-                            </button>
+                                </button>
+                            )}
 
-                            <button
-                                onClick={() => navigate('/localidades')}
-                                className="w-full p-5 flex items-center justify-between hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
-                            >
-                                <div className="flex items-center">
-                                    <div className="p-3 bg-teal-50 dark:bg-teal-950/30 text-teal-600 rounded-2xl mr-4">
-                                        <MapPin size={22} />
+                            {isModuleEnabled('localidades') && (
+                                <button
+                                    onClick={() => navigate('/localidades')}
+                                    className="w-full p-5 flex items-center justify-between hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
+                                >
+                                    <div className="flex items-center">
+                                        <div className="p-3 bg-teal-50 dark:bg-teal-950/30 text-teal-600 rounded-2xl mr-4">
+                                            <MapPin size={22} />
+                                        </div>
+                                        <div className="flex-1">
+                                            <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Bairros e Ruas</span>
+                                            <span className="text-[10px] font-black text-teal-500 uppercase tracking-widest leading-tight">Base de Localidades e Logradouros</span>
+                                        </div>
                                     </div>
-                                    <div className="flex-1">
-                                        <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Bairros e Ruas</span>
-                                        <span className="text-[10px] font-black text-teal-500 uppercase tracking-widest leading-tight">Base de Localidades e Logradouros</span>
-                                    </div>
-                                </div>
-                            </button>
+                                </button>
+                            )}
 
                             {isModuleEnabled('georescue') && (
                                 <button
@@ -621,7 +625,7 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                                 </button>
                             )}
 
-                            {isModuleEnabled('redap') && (
+                            {isModuleEnabled('mrcr') && (
                                 <button
                                     onClick={() => navigate('/mrcr')}
                                     className="w-full p-5 flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left"

@@ -1,6 +1,9 @@
 export default async function handler(request, response) {
-    const lat = -20.0246;
-    const lon = -40.7464;
+    const reqQuery = request.query || {};
+    const parsedLat = parseFloat(String(reqQuery.lat ?? ''));
+    const parsedLon = parseFloat(String(reqQuery.lon ?? reqQuery.lng ?? ''));
+    const lat = Number.isFinite(parsedLat) ? parsedLat : -20.0246;
+    const lon = Number.isFinite(parsedLon) ? parsedLon : -40.7464;
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo`;
 
     try {

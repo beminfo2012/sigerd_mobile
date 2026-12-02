@@ -1,9 +1,10 @@
 import { supabase, createIsolatedAuthClient } from './supabase'
 import { isAdmin } from '../utils/permissions'
-import { DEFAULT_TENANT_ID } from './tenantService'
+import { DEFAULT_TENANT_ID, getActiveTenantSync } from './tenantService'
 
 /**
- * List all users in the system
+ * List users belonging strictly to the active tenant (client).
+ * Cross-tenant listing is restricted exclusively to the SuperAdmin Multi-Tenant portal.
  * @returns {Promise<{data: Array, error: any}>} List of users or error
  */
 export const listUsers = async () => {
@@ -14,9 +15,11 @@ export const listUsers = async () => {
             return { data: null, error: { message: 'Acesso negado. Apenas administradores podem listar usuários.' } }
         }
 
-        // Nova forma Segura de puxar dados (Consumindo do Banco de Dados Diretamente)
+        const activeTenantId = getActiveTenantSync()?.id || DEFAULT_TENANT_ID
+
+        // Consulta direta na tabela profiles filtrando estritamente pelo tenant_id do cliente ativo
         const { data, error } = await supabase
-            .from('vw_user_profiles')
+            .from('profiles')
             .select(`
                 id,
                 full_name,
@@ -27,8 +30,9 @@ export const listUsers = async () => {
                 created_at,
                 updated_at,
                 email,
-                permissions
+                tenant_id
             `)
+            .eq('tenant_id', activeTenantId)
             .order('created_at', { ascending: false })
 
         if (error) throw error

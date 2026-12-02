@@ -20,8 +20,8 @@ import MobileNavigation from './components/MobileNavigation'
 import { ativarSincronizacaoOfflineAutomatica } from './services/SincronizacaoVistorias'
 import { OperacaoProvider } from './contexts/OperacaoContext'
 import { TenantProvider } from './contexts/TenantContext'
-import { isRedapSubdomain, isRedapStandalonePath } from './utils/redapDomain'
-import { isAdminSubdomain, isAdminStandalonePath } from './utils/adminDomain'
+import { isRedapSubdomain, isRedapStandalonePath, probeRedapSubdomain } from './utils/redapDomain'
+import { isAdminSubdomain, isAdminStandalonePath, probeAdminSubdomain } from './utils/adminDomain'
 import { isStrictSuperAdmin, DEFAULT_TENANT_ID } from './services/tenantService'
 
 
@@ -937,6 +937,10 @@ function App() {
         };
 
         initSession();
+        if (navigator.onLine) {
+            probeAdminSubdomain();
+            probeRedapSubdomain();
+        }
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
             if (event === 'SIGNED_OUT' && navigator.onLine) {

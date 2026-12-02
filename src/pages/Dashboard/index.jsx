@@ -20,6 +20,7 @@ import OrthofotsLayer from '../../components/OrthofotsLayer'
 import { BILinkFooter } from '../../components/dashboard/BILinkFooter'
 import { APP_VERSION } from '../../version'
 import { getActiveTenantSync, DEFAULT_TENANT_ID } from '../../services/tenantService'
+import { useTenant } from '../../contexts/TenantContext'
 
 
 const createCustomPin = (color) => {
@@ -456,12 +457,25 @@ const EventLogCard = ({ data, rainfall, cemadenAlerts }) => {
     );
 };
 
+// Sincroniza o centro do mapa com as coordenadas padrão do cliente ativo
+const DashboardMapCenterSync = ({ center, zoom = 13 }) => {
+    const map = useMap();
+    const lat = center?.[0];
+    const lng = center?.[1];
+    useEffect(() => {
+        if (map && Number.isFinite(lat) && Number.isFinite(lng)) {
+            map.setView([lat, lng], map.getZoom() || zoom, { animate: false });
+        }
+    }, [map, lat, lng, zoom]);
+    return null;
+};
+
 // --- SUB-COMPONENT: TV MODE VIEW ---
 const TvModeDashboardView = ({
     data, weather, cemadenAlerts, rainfall,
     viewMode, setViewMode, mapFilter, mapStyle,
     navigate, activeContingencyPlan, load, refreshRainfall, getWeatherIcon,
-    limiteSMJ
+    limiteSMJ, tenantCenter = [-20.0246, -40.7464]
 }) => {
     const [drawerOpen, setDrawerOpen] = useState(true);
     const [layersOpen, setLayersOpen] = useState(true);
@@ -532,7 +546,8 @@ const TvModeDashboardView = ({
             {/* Stage: Mapa Principal & Painéis Flutuantes */}
             <div className="flex-1 relative min-h-0 p-3.5 flex">
                 <div className="relative flex-1 border border-slate-200/80 rounded-2xl overflow-hidden shadow-2xl bg-white">
-                    <MapContainer center={[-20.0246, -40.7464]} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={false}>
+                    <MapContainer center={tenantCenter} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={false}>
+                <DashboardMapCenterSync center={tenantCenter} zoom={13} />
                         <MapAutoBounds locations={data.ocorrencias?.locations || []} />
                         <TileLayer url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" />
                         <HeatmapLayer points={(data.ocorrencias?.locations || []).filter(l => l.lat && l.lng && !isNaN(Number(l.lat)))} show={true} options={{ radius: 40, blur: 25, opacity: 0.8 }} />
@@ -848,7 +863,8 @@ const TV_StrategicOverview = ({ data, isDark, rainfall, weather, sheltersData, n
                 </button>
             </div>
 
-            <MapContainer center={[-20.0246, -40.7464]} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={false}>
+            <MapContainer center={tenantCenter} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={false}>
+                <DashboardMapCenterSync center={tenantCenter} zoom={13} />
                 <MapAutoBounds locations={data.ocorrencias?.locations || []} />
                 <TileLayer url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" />
                 <HeatmapLayer points={(data.ocorrencias?.locations || []).filter(l => l.lat && l.lng && !isNaN(Number(l.lat)))} show={true} options={{ radius: 40, blur: 25, opacity: 0.8 }} />
@@ -919,7 +935,8 @@ const TV_ClimateCenter = ({ rainfall, weather, getWeatherIcon, limiteSMJ, bacias
         <div className="relative h-full w-full rounded-[20px] lg:rounded-[28px] xl:rounded-[32px] 3xl:rounded-[40px] overflow-hidden border border-slate-200 shadow-2xl bg-slate-100 flex flex-col">
             {/* Full-Screen Map Container */}
             <div className="absolute inset-0 z-0">
-                <MapContainer center={[-20.0246, -40.7464]} zoom={12} style={{ height: '100%', width: '100%' }} zoomControl={false}>
+                <MapContainer center={tenantCenter} zoom={12} style={{ height: '100%', width: '100%' }} zoomControl={false}>
+                    <DashboardMapCenterSync center={tenantCenter} zoom={12} />
                     <MapAutoBounds locations={validStations} />
                     {mapStyle === 'google' && (
                         <TileLayer url="https://mt1.google.com/vt/lyrs=r&x={x}&y={y}&z={z}" attribution="&copy; Google Maps" maxZoom={22} />
@@ -1117,7 +1134,8 @@ const TV_OperationsCenter = ({ data, viewMode, setViewMode, mapStyle, areasRisco
                         <button onClick={() => setViewMode('ocorrencias')} className={`px-4 py-2 lg:px-6 lg:py-2.5 xl:px-8 xl:py-3 3xl:px-12 3xl:py-5 4xl:px-16 4xl:py-6 rounded-lg lg:rounded-xl text-[8px] lg:text-[9px] xl:text-xs 3xl:text-base 4xl:text-lg font-black uppercase tracking-wider transition-all ${viewMode === 'ocorrencias' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-700'}`}>Ocorrências</button>
                     </div>
                 </div>
-                <MapContainer center={[-20.0246, -40.7464]} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={false}>
+                <MapContainer center={tenantCenter} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={false}>
+                <DashboardMapCenterSync center={tenantCenter} zoom={13} />
                     <MapAutoBounds locations={list} />
                     <TileLayer url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" />
                     <HeatmapLayer points={list.filter(l => l.lat && l.lng && !isNaN(Number(l.lat)))} show={true} options={{ radius: 35, blur: 20, opacity: 0.7 }} />
@@ -1672,7 +1690,7 @@ const MobileDashboardView = ({
     handleClearCache, handleExportKML, navigate, setShowForecast, pluvioLoading,
     showReportMenu, setShowReportMenu, getWeatherIcon,
     viewMode, setViewMode, mapFilter, setMapFilter, timeFilter, setTimeFilter, mapStyle, setMapStyle,
-    chartMode, setChartMode, activeContingencyPlan, load, loadRainfallOnly, limiteSMJ
+    chartMode, setChartMode, activeContingencyPlan, load, loadRainfallOnly, limiteSMJ, tenantCenter = [-20.0246, -40.7464]
 }) => {
     const userProfile = useContext(UserContext);
     const isOperador = userProfile?.role === 'Operador';
@@ -1735,6 +1753,7 @@ const MobileDashboardView = ({
             load={load}
             refreshRainfall={loadRainfallOnly}
             getWeatherIcon={getWeatherIcon}
+            tenantCenter={tenantCenter}
             limiteSMJ={limiteSMJ}
         />
     }
@@ -1975,8 +1994,9 @@ const MobileDashboardView = ({
 
                     <div className="bg-white dark:bg-slate-800 p-2 border border-slate-200 shadow-sm border border-slate-100 dark:border-slate-700">
                         <div className={`h-80 w-full rounded-[26px] overflow-hidden bg-slate-100 relative z-0 ${mapStyle === 'satellite' ? 'leaflet-satellite-wrapper' : ''}`}>
-                            <MapContainer center={[-20.0246, -40.7464]} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={false} maxZoom={22} className={mapStyle === 'satellite' ? 'leaflet-satellite-view' : ''}>
-                                <CustomMapControls />
+                            <MapContainer center={tenantCenter} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={false} maxZoom={22} className={mapStyle === 'satellite' ? 'leaflet-satellite-view' : ''}>
+                                <DashboardMapCenterSync center={tenantCenter} zoom={13} />
+                                <CustomMapControls defaultCenter={tenantCenter} />
                                 <MapAutoBounds locations={filteredLocations} />
                                 {/* Map Style Toggle (Mobile - Absolute inside map) */}
                                 <div className="absolute top-4 left-4 z-[9999] flex flex-col gap-1.5">
@@ -2421,7 +2441,7 @@ const WebViewDashboardView = ({
     handleClearCache, handleExportKML, navigate, setShowForecast, pluvioLoading,
     showReportMenu, setShowReportMenu, getWeatherIcon, handleGenerateReport,
     viewMode, setViewMode, mapFilter, setMapFilter, timeFilter, setTimeFilter, mapStyle, setMapStyle,
-    chartMode, setChartMode, activeContingencyPlan, load, loadRainfallOnly, limiteSMJ
+    chartMode, setChartMode, activeContingencyPlan, load, loadRainfallOnly, limiteSMJ, tenantCenter = [-20.0246, -40.7464]
 }) => {
     const [tiposRiscoAtivos, setTiposRiscoAtivos] = useState(new Set()); // inicia VAZIO (desativado)
     const [areasRiscoData, setAreasRiscoData] = useState(null);
@@ -2469,6 +2489,7 @@ const WebViewDashboardView = ({
             load={load}
             refreshRainfall={loadRainfallOnly}
             getWeatherIcon={getWeatherIcon}
+            tenantCenter={tenantCenter}
             limiteSMJ={limiteSMJ}
         />
     }
@@ -2738,8 +2759,9 @@ const WebViewDashboardView = ({
                             </div>
                         </div>
                         <div className={`flex-1 min-h-[520px] w-full rounded-[24px] overflow-hidden relative z-0 border border-slate-100 dark:border-slate-800 shadow-inner ${mapStyle === 'satellite' ? 'leaflet-satellite-wrapper' : ''}`}>
-                            <MapContainer center={[-20.0246, -40.7464]} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={false} maxZoom={22} className={mapStyle === 'satellite' ? 'leaflet-satellite-view' : ''}>
-                                <CustomMapControls />
+                            <MapContainer center={tenantCenter} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={false} maxZoom={22} className={mapStyle === 'satellite' ? 'leaflet-satellite-view' : ''}>
+                                <DashboardMapCenterSync center={tenantCenter} zoom={13} />
+                                <CustomMapControls defaultCenter={tenantCenter} />
                                 <MapAutoBounds locations={filteredLocations} />
                                 {/* Map Style Toggle (Web - Below Zoom) */}
                                 <div className="absolute top-4 left-4 z-[9999] flex flex-col gap-2">
@@ -3118,6 +3140,13 @@ const Dashboard = () => {
     const [pluvioLoading, setPluvioLoading] = useState(true)
     const [activeContingencyPlan, setActiveContingencyPlan] = useState(null)
 
+    const { tenant } = useTenant()
+    const tenantCenter = useMemo(() => {
+        const lat = Number(tenant?.latitude_padrao ?? -20.0246)
+        const lng = Number(tenant?.longitude_padrao ?? -40.7464)
+        return [Number.isFinite(lat) ? lat : -20.0246, Number.isFinite(lng) ? lng : -40.7464]
+    }, [tenant?.latitude_padrao, tenant?.longitude_padrao])
+
     // Responsive Switch Logic
     useEffect(() => {
         const handleResize = () => setIsMobile(window.innerWidth < 1024)
@@ -3314,7 +3343,11 @@ const Dashboard = () => {
 
             const fetchClimate = async () => {
                 try {
-                    const lat = -20.0246, lon = -40.7464;
+                    const activeTenantClimate = getActiveTenantSync();
+                    const parsedLat = Number(activeTenantClimate?.latitude_padrao);
+                    const parsedLon = Number(activeTenantClimate?.longitude_padrao);
+                    const lat = Number.isFinite(parsedLat) && parsedLat !== 0 ? parsedLat : -20.0246;
+                    const lon = Number.isFinite(parsedLon) && parsedLon !== 0 ? parsedLon : -40.7464;
                     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo`;
                     const r = await fetch(url);
                     if (r.ok) {
@@ -3347,7 +3380,12 @@ const Dashboard = () => {
 
                 // Fallback direct INMET fetch if data.alerts is empty
                 try {
-                    const inmetResp = await fetch('https://sigerd-mobile.vercel.app/api/inmet').catch(() => null);
+                    const activeTenantInmet = getActiveTenantSync();
+                    const inmetQs = new URLSearchParams({
+                        ibge: activeTenantInmet?.codigo_ibge || '3204559',
+                        tenant_id: activeTenantInmet?.id || DEFAULT_TENANT_ID,
+                    }).toString();
+                    const inmetResp = await fetch(`https://sigerd-mobile.vercel.app/api/inmet?${inmetQs}`).catch(() => null);
                     if (inmetResp && inmetResp.ok) {
                         const inmetData = await inmetResp.json();
                         if (Array.isArray(inmetData) && inmetData.length > 0) {
@@ -3386,7 +3424,7 @@ const Dashboard = () => {
         }
     }
 
-    useEffect(() => { load() }, [])
+    useEffect(() => { load() }, [tenant?.id, tenant?.latitude_padrao, tenant?.longitude_padrao, tenant?.codigo_ibge])
 
     const handleSync = async () => {
         if (syncing) return
@@ -3653,7 +3691,8 @@ const Dashboard = () => {
         chartMode, setChartMode,
         activeContingencyPlan,
         load,
-        loadRainfallOnly
+        loadRainfallOnly,
+        tenantCenter
     };
 
     return (

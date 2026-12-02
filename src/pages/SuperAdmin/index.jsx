@@ -1397,21 +1397,39 @@ const SuperAdminPage = () => {
                                     <h4 className="text-[11px] font-black uppercase tracking-widest text-blue-600 flex items-center gap-1.5">
                                         <Layers size={14} /> Módulos Habilitados para este Cliente
                                     </h4>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setTenantModal((prev) => ({
-                                                ...prev,
-                                                form: {
-                                                    ...prev.form,
-                                                    modulos_ativos: { ...DEFAULT_TENANT_FALLBACK.modulos_ativos },
-                                                },
-                                            }))
-                                        }
-                                        className="text-[11px] font-bold text-blue-600 hover:underline"
-                                    >
-                                        Habilitar todos
-                                    </button>
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setTenantModal((prev) => ({
+                                                    ...prev,
+                                                    form: {
+                                                        ...prev.form,
+                                                        modulos_ativos: Object.fromEntries(AVAILABLE_MODULES.map((m) => [m.key, true])),
+                                                    },
+                                                }))
+                                            }
+                                            className="text-[11px] font-bold text-blue-600 hover:underline"
+                                        >
+                                            Habilitar todos
+                                        </button>
+                                        <span className="text-slate-300">•</span>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setTenantModal((prev) => ({
+                                                    ...prev,
+                                                    form: {
+                                                        ...prev.form,
+                                                        modulos_ativos: Object.fromEntries(AVAILABLE_MODULES.map((m) => [m.key, false])),
+                                                    },
+                                                }))
+                                            }
+                                            className="text-[11px] font-bold text-slate-500 hover:underline"
+                                        >
+                                            Desmarcar todos
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

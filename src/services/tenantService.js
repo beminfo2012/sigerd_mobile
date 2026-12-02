@@ -69,14 +69,21 @@ export const DEFAULT_TENANT_FALLBACK = {
         placon: true,
         georescue: true,
         bi: true,
+        pluviometros: true,
         alertas: true,
+        agenda: true,
+        legado: true,
         oficios: true,
+        mrcr: true,
+        localidades: true,
+        orthofotos: true,
+        checklist_saida: true,
     },
     configuracoes: {},
 };
 
 export const AVAILABLE_MODULES = [
-    { key: 'vistorias', label: 'Vistorias Técnicas', desc: 'Laudos, agenda e vistorias em campo' },
+    { key: 'vistorias', label: 'Vistorias Técnicas', desc: 'Laudos e vistorias em campo' },
     { key: 'ocorrencias', label: 'Ocorrências Operacionais', desc: 'Registro e acompanhamento de ocorrências' },
     { key: 'interdicoes', label: 'Interdições e Desinterdições', desc: 'Termos e controle de imóveis interditados' },
     { key: 'noprer', label: 'NOPRER', desc: 'Notificação Preliminar de Risco e revistorias' },
@@ -88,8 +95,15 @@ export const AVAILABLE_MODULES = [
     { key: 'placon', label: 'Plano de Contingência', desc: 'PLACON, órgãos, contatos e matrizes' },
     { key: 'georescue', label: 'GeoRescue', desc: 'Monitoramento de UCs e rede elétrica' },
     { key: 'bi', label: 'BI & Indicadores', desc: 'Painéis estratégicos e mapas de calor' },
-    { key: 'alertas', label: 'Alertas CEMADEN / INMET', desc: 'Monitoramento hidrometeorológico' },
+    { key: 'pluviometros', label: 'Monitoramento / Pluviômetros', desc: 'Estações pluviométricas, bacias e leituras' },
+    { key: 'alertas', label: 'Alertas CEMADEN / INMET', desc: 'Monitoramento hidrometeorológico e avisos' },
+    { key: 'agenda', label: 'Agenda de Prazos', desc: 'Calendário e prazos operacionais' },
+    { key: 'legado', label: 'Acervo Legado', desc: 'Histórico institucional de vistorias e pareceres' },
     { key: 'oficios', label: 'Ofícios COMPDEC', desc: 'Emissão e numeração de ofícios' },
+    { key: 'mrcr', label: 'Módulo MRCR', desc: 'Referências de custo e composições' },
+    { key: 'localidades', label: 'Bairros e Ruas', desc: 'Base de localidades e logradouros' },
+    { key: 'orthofotos', label: 'Gerenciar Orthofotos', desc: 'Camadas GIS e ortofotos' },
+    { key: 'checklist_saida', label: 'Checklist de Saída', desc: 'Conferência de equipamentos de campo' },
 ];
 
 const MODULE_KEY_ALIASES = {
@@ -109,10 +123,17 @@ const MODULE_KEY_ALIASES = {
     contingencia: 'placon',
     georescue: 'georescue',
     bi: 'bi',
+    pluviometros: 'pluviometros',
+    monitoramento: 'pluviometros',
     alertas: 'alertas',
-    pluviometros: 'alertas',
-    monitoramento: 'alertas',
+    agenda: 'agenda',
+    legado: 'legado',
     oficios: 'oficios',
+    mrcr: 'mrcr',
+    localidades: 'localidades',
+    orthofotos: 'orthofotos',
+    configuracoes: 'orthofotos',
+    checklist_saida: 'checklist_saida',
 };
 
 /**

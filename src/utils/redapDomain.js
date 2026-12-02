@@ -3,6 +3,8 @@
  * Mantém compatibilidade com desenvolvimento local (localhost / 127.0.0.1) e Vercel preview.
  */
 
+const REDAP_PROBE_KEY = 'sigerd_redap_subdomain_ok';
+
 export const isRedapSubdomain = () => {
     if (typeof window === 'undefined') return false;
     const host = (window.location.hostname || '').toLowerCase();
@@ -13,11 +15,53 @@ export const isRedapStandalonePath = (pathname = '') => {
     return isRedapSubdomain() || String(pathname || '').startsWith('/redap');
 };
 
+const getCandidateRedapSubdomainUrl = () => {
+    if (typeof window === 'undefined') return null;
+    const { protocol, hostname, port } = window.location;
+    const hostLower = (hostname || '').toLowerCase();
+    if (
+        hostLower.startsWith('redap.') ||
+        hostLower === 'localhost' ||
+        hostLower === '127.0.0.1' ||
+        /^\d{1,3}(\.\d{1,3}){3}$/.test(hostLower) ||
+        hostLower.endsWith('.vercel.app')
+    ) {
+        return null;
+    }
+    let baseDomain = hostLower;
+    if (baseDomain.startsWith('www.')) baseDomain = baseDomain.slice(4);
+    if (baseDomain.startsWith('admin.')) baseDomain = baseDomain.slice(6);
+    const portSuffix = port ? `:${port}` : '';
+    return `${protocol}//redap.${baseDomain}${portSuffix}`;
+};
+
 /**
- * Calcula a URL do portal dedicado REDAP (redap.<dominio>).
- * - Em localhost / IP / *.vercel.app sem subdomínio customizado, mantém na mesma origem em `/redap`.
- * - Em domínio próprio (ex: sigerd.smj.es.gov.br ou www.sigerd.com.br), redireciona para `https://redap.<dominio>/redap`.
- * - Pode ser sobrescrito via `VITE_REDAP_URL`.
+ * Verifica em segundo plano se o subdomínio `redap.<dominio>` está configurado e respondendo.
+ */
+export const probeRedapSubdomain = async () => {
+    try {
+        const base = getCandidateRedapSubdomainUrl();
+        if (!base) return false;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 1800);
+        const res = await fetch(`${base}/manifest.webmanifest`, {
+            method: 'GET',
+            signal: controller.signal,
+        });
+        clearTimeout(timer);
+        const ok = res.ok;
+        sessionStorage.setItem(REDAP_PROBE_KEY, ok ? '1' : '0');
+        return ok;
+    } catch {
+        try { sessionStorage.setItem(REDAP_PROBE_KEY, '0'); } catch { /* ignore */ }
+        return false;
+    }
+};
+
+/**
+ * Calcula a URL do portal dedicado REDAP.
+ * - Usa `VITE_REDAP_URL` se definido, ou `redap.<dominio>` se o subdomínio estiver ativo no DNS/Vercel.
+ * - Caso contrário, navega diretamente para `/redap` na mesma origem (evitando erro de subdomínio inexistente).
  */
 export const getRedapPortalUrl = (subpath = '/redap') => {
     const normalizedPath = subpath.startsWith('/') ? subpath : `/${subpath}`;
@@ -30,28 +74,23 @@ export const getRedapPortalUrl = (subpath = '/redap') => {
 
     if (typeof window === 'undefined') return normalizedPath;
 
-    const { protocol, hostname, port } = window.location;
-    const hostLower = (hostname || '').toLowerCase();
+    const hostLower = (window.location.hostname || '').toLowerCase();
 
     // Já está no subdomínio redap.*
     if (hostLower.startsWith('redap.')) {
         return normalizedPath;
     }
 
-    // Ambiente local ou IP numérico -> mantém mesma origem (já abre em modo standalone sem sidebar)
-    const isLocal =
-        hostLower === 'localhost' ||
-        hostLower === '127.0.0.1' ||
-        /^\d{1,3}(\.\d{1,3}){3}$/.test(hostLower) ||
-        hostLower.endsWith('.vercel.app');
+    const candidateBase = getCandidateRedapSubdomainUrl();
+    const subdomainConfirmed = (() => {
+        try { return sessionStorage.getItem(REDAP_PROBE_KEY) === '1'; } catch { return false; }
+    })();
 
-    if (isLocal) {
-        return normalizedPath;
+    if (candidateBase && subdomainConfirmed) {
+        return `${candidateBase}${normalizedPath}`;
     }
 
-    const baseDomain = hostLower.startsWith('www.') ? hostLower.slice(4) : hostLower;
-    const portSuffix = port ? `:${port}` : '';
-    return `${protocol}//redap.${baseDomain}${portSuffix}${normalizedPath}`;
+    return normalizedPath;
 };
 
 /**

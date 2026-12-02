@@ -223,7 +223,7 @@ const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP
             label: 'Acervo Legado',
             icon: History,
             path: '/legado/vistorias',
-            moduleId: 'vistorias',
+            moduleId: 'legado',
             roles: ['Admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Secretário', 'admin', 'Agente de Defesa Civil', 'Técnico em Edificações', 'Operador', ...AGENT_ROLES, ...REDAP_ROLES, ...HUMANITARIAN_ROLES]
         },
         {

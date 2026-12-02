@@ -11,9 +11,13 @@ const getModuleForPath = (pathname) => {
     if (pathname.startsWith('/bi')) return 'bi';
     if (pathname.startsWith('/ocorrencias')) return 'ocorrencias';
     if (pathname.startsWith('/legado/oficios') || pathname.startsWith('/oficios')) return 'oficios';
-    if (pathname.startsWith('/vistorias') || pathname.startsWith('/legado')) return 'vistorias';
+    if (pathname.startsWith('/legado')) return 'legado';
+    if (pathname.startsWith('/vistorias')) return 'vistorias';
     if (pathname.startsWith('/interdicao') || pathname.startsWith('/interdicoes') || pathname.startsWith('/desinterdicao')) return 'interdicoes';
-    if (pathname.startsWith('/redap') || pathname.startsWith('/mrcr')) return 'redap';
+    if (pathname.startsWith('/redap')) return 'redap';
+    if (pathname.startsWith('/mrcr')) return 'mrcr';
+    if (pathname.startsWith('/localidades')) return 'localidades';
+    if (pathname.startsWith('/configuracoes')) return 'orthofotos';
     if (pathname.startsWith('/assisthumanitaria') || pathname.startsWith('/pontos-apoio')) return 'humanitaria';
     if (pathname.startsWith('/voluntarios')) return 'voluntarios';
     if (pathname.startsWith('/mci')) return 'mci';
