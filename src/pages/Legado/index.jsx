@@ -6,6 +6,8 @@ import LimiteSMJLayer from '../../components/LimiteSMJLayer'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer } from 'recharts'
 import { getLegadoPdf, uploadLegadoPdf } from '../../services/legadoService'
 import { getOficiosList, getLegadoResumo } from '../../services/oficiosService'
+import { DEFAULT_TENANT_ID } from '../../services/tenantService'
+import { useTenant } from '../../contexts/TenantContext'
 import NovoOficioModal from './NovoOficioModal'
 import { supabase } from '../../services/supabase'
 import localforage from 'localforage'
@@ -30,6 +32,9 @@ const getDrivePreviewUrl = (url) => {
 const LegadoDashboard = () => {
     const navigate = useNavigate()
     const location = useLocation()
+    const { tenant } = useTenant()
+    const isSmjTenant = !tenant?.id || tenant.id === DEFAULT_TENANT_ID
+    const tenantLegacyVistorias = useMemo(() => (isSmjTenant ? legacyData : []), [isSmjTenant])
     const [activeTab, setActiveTab] = useState('vistorias') // 'vistorias' | 'pareceres' | 'oficios'
 
     useEffect(() => {
@@ -183,12 +188,12 @@ const LegadoDashboard = () => {
 
     // Calculate years from data for Vistorias
     const availableYears = useMemo(() => {
-        const years = [...new Set(legacyData.map(item => String(item.year)))].sort((a, b) => b - a)
+        const years = [...new Set(tenantLegacyVistorias.map(item => String(item.year)))].sort((a, b) => b - a)
         return ['Todos', ...years]
-    }, [])
+    }, [tenantLegacyVistorias])
 
     const filteredData = useMemo(() => {
-        return legacyData.filter(item => {
+        return tenantLegacyVistorias.filter(item => {
             const matchesYear = selectedYear === 'Todos' || String(item.year) === String(selectedYear)
             const searchLower = searchQuery.toLowerCase()
             const matchesSearch = (item.requester || '').toLowerCase().includes(searchLower) ||
@@ -201,11 +206,11 @@ const LegadoDashboard = () => {
 
             return matchesYear && matchesSearch
         })
-    }, [selectedYear, searchQuery, activeTab])
+    }, [tenantLegacyVistorias, selectedYear, searchQuery, activeTab])
 
     const yearChartData = useMemo(() => {
         const counts = {}
-        legacyData.forEach(item => {
+        tenantLegacyVistorias.forEach(item => {
             const yr = String(item.year)
             counts[yr] = (counts[yr] || 0) + 1
         })
@@ -213,7 +218,7 @@ const LegadoDashboard = () => {
             year,
             quantidade: counts[year]
         })).sort((a, b) => a.year - b.year)
-    }, [])
+    }, [tenantLegacyVistorias])
 
     return (
         <div className="flex flex-col h-screen bg-slate-50 dark:bg-slate-900 overflow-hidden font-sans">
@@ -238,7 +243,7 @@ const LegadoDashboard = () => {
                         onClick={() => handleTabChange('vistorias')}
                         className={`px-4 py-1.5 rounded-xl text-xs font-black transition-all ${activeTab === 'vistorias' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}
                     >
-                        Vistorias ({legacyData.length})
+                        Vistorias ({tenantLegacyVistorias.length})
                     </button>
                     <button
                         onClick={() => handleTabChange('oficios')}

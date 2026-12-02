@@ -14,17 +14,26 @@ export default async function handler(request, response) {
     }
 
     const reqQuery = request.query || {};
-    const targetIbge = String(reqQuery.ibge || '3204559').trim();
+    const targetIbge = String(reqQuery.ibge || '3204559').replace(/\D/g, '').trim() || '3204559';
     const targetUf = String(reqQuery.uf || 'ES').trim().toUpperCase();
     const targetMunicipio = String(reqQuery.municipio || (targetIbge === '3204559' ? 'Santa Maria de Jetibá' : '')).trim();
     const isSmj = targetIbge === '3204559';
+    const fallbackLat = reqQuery.lat !== undefined && reqQuery.lat !== '' ? parseFloat(String(reqQuery.lat).replace(',', '.')) : null;
+    const fallbackLng = reqQuery.lng !== undefined && reqQuery.lng !== '' ? parseFloat(String(reqQuery.lng).replace(',', '.')) : null;
 
     const normalizeText = (str) =>
         String(str || '')
             .toLowerCase()
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
+            .replace(/^(municipio|prefeitura)\s+(municipal\s+)?de\s+/i, '')
             .trim();
+
+    const parseCoord = (v) => {
+        if (v === null || v === undefined || v === '' || v === '-') return null;
+        const num = parseFloat(String(v).replace(',', '.'));
+        return Number.isFinite(num) && Math.abs(num) > 0.001 ? num : null;
+    };
 
     // Helper: format date as dd/mm/yyyy for ANA SOAP API
     const fmtBR = (d) => {
@@ -48,11 +57,54 @@ export default async function handler(request, response) {
     };
 
     // --- FETCH CEMADEN ---
+    const fetchCemadenSws = async () => {
+        const swsToken = process.env.CEMADEN_SWS_TOKEN || '';
+        if (!swsToken) return [];
+        const swsUrl = `https://sws.cemaden.gov.br/PED/rest/pcds-acum/acumulados-recentes?codibge=${encodeURIComponent(targetIbge)}&token=${encodeURIComponent(swsToken)}`;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        try {
+            const res = await fetch(swsUrl, { signal: controller.signal });
+            clearTimeout(timeout);
+            if (!res.ok) return [];
+            const rows = await res.json();
+            if (!Array.isArray(rows)) return [];
+            const parseNum = (v) => {
+                if (v === '-' || v === null || v === undefined || v === '') return 0.0;
+                const n = parseFloat(String(v).replace(',', '.'));
+                return Number.isFinite(n) ? n : 0.0;
+            };
+            return rows.map((s) => ({
+                id: String(s.codestacao || s.idestacao || '').trim(),
+                name: s.nomeestacao || s.nome || 'Estação CEMADEN',
+                cidade: s.municipio || s.cidade || targetMunicipio,
+                codibge: String(s.codibge || targetIbge),
+                lat: parseCoord(s.latitude ?? s.lat ?? s.vlr_lat),
+                lon: parseCoord(s.longitude ?? s.lon ?? s.lng ?? s.vlr_lon),
+                acc1hr: parseNum(s.acum1h ?? s.acc1hr ?? s.chuva1h),
+                acc3hr: parseNum(s.acum3h ?? s.acc3hr ?? s.chuva3h),
+                acc6hr: parseNum(s.acum6h ?? s.acc6hr ?? s.chuva6h),
+                acc12hr: parseNum(s.acum12h ?? s.acc12hr ?? s.chuva12h),
+                acc24hr: parseNum(s.acum24h ?? s.acc24hr ?? s.chuva24h),
+                acc48hr: parseNum(s.acum48h ?? s.acc48hr ?? s.chuva48h),
+                acc72hr: parseNum(s.acum72h ?? s.acc72hr ?? s.chuva72h),
+                acc96hr: parseNum(s.acum96h ?? s.acc96hr ?? s.chuva96h),
+                lastUpdate: s.datahora || s.datahoraUltimovalor || null,
+                type: 'pluviometric'
+            })).filter((s) => s.id);
+        } catch (err) {
+            clearTimeout(timeout);
+            console.warn(`[CEMADEN-SWS] Failed: ${err.message}`);
+            return [];
+        }
+    };
+
     const fetchCemaden = async () => {
         const url = `https://resources.cemaden.gov.br/graficos/interativo/getJson2.php?uf=${encodeURIComponent(targetUf)}`;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 10000); // 10s timeout
 
+        let stations = [];
         try {
             console.log(`[CEMADEN] Fetching UF=${targetUf} IBGE=${targetIbge}...`);
             const apiResponse = await fetch(url, { signal: controller.signal });
@@ -64,33 +116,45 @@ export default async function handler(request, response) {
 
             const data = await apiResponse.json();
             const normTargetCity = normalizeText(targetMunicipio);
+            const ibge6 = targetIbge.length >= 6 ? targetIbge.slice(0, 6) : targetIbge;
 
             // Filtra prioritariamente pelo código IBGE (codibge, codestacao ou idestacao) e fallback pelo nome normalizado
             const cityData = (Array.isArray(data) ? data : []).filter(s => {
-                const stIbge = String(s.codibge || s.cod_ibge || '').trim();
+                const stIbge = String(s.codibge || s.cod_ibge || '').replace(/\D/g, '').trim();
                 const stCode = String(s.codestacao || '').trim();
                 const stId = String(s.idestacao || '').trim();
                 if (
                     targetIbge &&
-                    (stIbge === targetIbge || stCode.startsWith(targetIbge) || stId.startsWith(targetIbge))
+                    (
+                        stIbge === targetIbge ||
+                        (stIbge.length === 6 && stIbge === ibge6) ||
+                        stCode.startsWith(targetIbge) ||
+                        stId.startsWith(targetIbge)
+                    )
                 ) {
                     return true;
                 }
                 if (normTargetCity && s.cidade) {
                     const normCidade = normalizeText(s.cidade);
-                    return normCidade === normTargetCity || normCidade.includes(normTargetCity);
+                    return normCidade === normTargetCity ||
+                        normCidade.includes(normTargetCity) ||
+                        (normCidade.length >= 3 && normTargetCity.includes(normCidade));
                 }
                 return false;
             });
 
-            const parseAcc = (v) => (v === "-" || !v) ? 0.0 : parseFloat(v);
-            return cityData.map(s => ({
-                id: s.codestacao || s.idestacao,
-                name: s.nomeestacao,
-                cidade: s.cidade,
-                codibge: s.codibge || targetIbge,
-                lat: s.latitude ? parseFloat(s.latitude) : null,
-                lon: s.longitude ? parseFloat(s.longitude) : null,
+            const parseAcc = (v) => {
+                if (v === '-' || v === null || v === undefined || v === '') return 0.0;
+                const n = parseFloat(String(v).replace(',', '.'));
+                return Number.isFinite(n) ? n : 0.0;
+            };
+            stations = cityData.map(s => ({
+                id: String(s.codestacao || s.idestacao || '').trim(),
+                name: s.nomeestacao || 'Estação CEMADEN',
+                cidade: s.cidade || targetMunicipio,
+                codibge: String(s.codibge || targetIbge),
+                lat: parseCoord(s.latitude ?? s.lat ?? s.vlr_lat),
+                lon: parseCoord(s.longitude ?? s.lon ?? s.lng ?? s.vlr_lon),
                 acc1hr: parseAcc(s.acc1hr),
                 acc3hr: parseAcc(s.acc3hr),
                 acc6hr: parseAcc(s.acc6hr),
@@ -103,9 +167,31 @@ export default async function handler(request, response) {
                 type: 'pluviometric'
             }));
         } catch (error) {
-            console.warn(`[CEMADEN] Failed: ${error.message}`);
-            return []; // Return empty array on failure, don't crash everything
+            clearTimeout(timeout);
+            console.warn(`[CEMADEN] getJson2 failed: ${error.message}`);
         }
+
+        // Fallback ou enriquecimento de coordenadas via CEMADEN SWS (pcds-acum)
+        const needsEnrichment = stations.length === 0 || stations.some(s => s.lat == null || s.lon == null);
+        if (needsEnrichment && targetIbge) {
+            const swsStations = await fetchCemadenSws();
+            if (stations.length === 0) {
+                stations = swsStations;
+            } else if (swsStations.length > 0) {
+                const swsById = new Map(swsStations.map(s => [s.id.toUpperCase(), s]));
+                stations = stations.map(st => {
+                    if (st.lat != null && st.lon != null) return st;
+                    const key = String(st.id || '').toUpperCase();
+                    const match = swsById.get(key) || swsById.get(`${key}A`) || swsById.get(key.replace(/[A-Z]$/, ''));
+                    if (match && match.lat != null && match.lon != null) {
+                        return { ...st, lat: match.lat, lon: match.lon };
+                    }
+                    return st;
+                });
+            }
+        }
+
+        return stations;
     };
 
     // --- FETCH ANA ---
@@ -312,17 +398,42 @@ export default async function handler(request, response) {
         '57119000': { lat: -20.061, lng: -40.643 },
         '57119500': { lat: -20.057, lng: -40.617 },
 
+        // CEMADEN — Itarana (ES)
+        '7154': { lat: -19.99632, lng: -40.88827 },       // Morro do Cafezal (idestacao)
+        '320290001A': { lat: -19.99632, lng: -40.88827 }, // Morro do Cafezal (codestacao)
+        '320290001': { lat: -19.99632, lng: -40.88827 },
+
         // SEDE (Manual) - Optional helper if needed elsewhere
         'SEDE_DEFESA_CIVIL': { lat: -20.030, lng: -40.740 }
     };
 
+    let approxCounter = 0;
     const injectCoords = (station) => {
-        const coords = STATION_COORDINATES[station.id];
+        const sid = String(station.id || '').trim();
+        const coords = STATION_COORDINATES[sid] || STATION_COORDINATES[`${sid}A`];
+        let lat = (station.lat != null && Number.isFinite(station.lat)) ? station.lat : (coords?.lat ?? null);
+        let lng = (station.lng != null && Number.isFinite(station.lng))
+            ? station.lng
+            : ((station.lon != null && Number.isFinite(station.lon)) ? station.lon : (coords?.lng ?? null));
+        let approxCoords = false;
+
+        // Se a estação veio do getJson2.php sem lat/lon e não está no mapa estático,
+        // posiciona no centro do município (com leve deslocamento se houver múltiplas) para aparecer no mapa
+        if ((lat == null || lng == null) && Number.isFinite(fallbackLat) && Number.isFinite(fallbackLng)) {
+            const angle = approxCounter * 1.1;
+            const radius = approxCounter === 0 ? 0 : 0.004 * Math.ceil(approxCounter / 4);
+            lat = fallbackLat + Math.sin(angle) * radius;
+            lng = fallbackLng + Math.cos(angle) * radius;
+            approxCounter += 1;
+            approxCoords = true;
+        }
+
         return {
             ...station,
-            lat: coords?.lat || null,
-            lng: coords?.lng || null,
-            lon: coords?.lng || null // Alias for frontend compatibility
+            lat,
+            lng,
+            lon: lng, // Alias for frontend compatibility
+            approxCoords
         };
     };
 

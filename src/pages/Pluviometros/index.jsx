@@ -210,6 +210,12 @@ const Pluviometros = ({ hideHeader = false }) => {
     
     const { tenant } = useTenant();
     const isSmjTenant = !tenant?.id || tenant.id === DEFAULT_TENANT_ID;
+    const tenantCenter = useMemo(
+        () => [tenant?.latitude_padrao ?? -20.0246, tenant?.longitude_padrao ?? -40.7464],
+        [tenant?.latitude_padrao, tenant?.longitude_padrao]
+    );
+    const tenantCityLabel = (tenant?.nome_curto || tenant?.nome || 'Santa Maria de Jetibá').toUpperCase();
+    const tenantUfLabel = (tenant?.uf || 'ES').toUpperCase();
 
     // Table Filters
     const [cityFilter, setCityFilter] = useState('');
@@ -220,6 +226,8 @@ const Pluviometros = ({ hideHeader = false }) => {
     const modalReportRef = useRef(null);
 
     useEffect(() => {
+        setSelectedStation(null);
+        setAnalysisModalStation(null);
         fetchData();
         if (isSmjTenant) {
             fetch('/bacias_hidrograficas.geojson')
@@ -230,6 +238,12 @@ const Pluviometros = ({ hideHeader = false }) => {
             setBaciasData(null);
         }
     }, [tenant?.id, tenant?.codigo_ibge, tenant?.uf]);
+
+    useEffect(() => {
+        if (mapInstance && tenantCenter) {
+            mapInstance.setView(tenantCenter, 11);
+        }
+    }, [mapInstance, tenantCenter]);
 
     // Set first station as default for charts once loaded
     useEffect(() => {
@@ -286,6 +300,10 @@ const Pluviometros = ({ hideHeader = false }) => {
                 uf: tenant?.uf || 'ES',
                 municipio: tenant?.nome_curto || tenant?.nome || 'Santa Maria de Jetibá',
             });
+            if (tenant?.latitude_padrao != null && tenant?.longitude_padrao != null) {
+                pluvParams.set('lat', String(tenant.latitude_padrao));
+                pluvParams.set('lng', String(tenant.longitude_padrao));
+            }
             if (Array.isArray(tenant?.estacoes_ana) && tenant.estacoes_ana.length > 0) {
                 pluvParams.set('ana_stations', JSON.stringify(tenant.estacoes_ana));
             }
@@ -311,7 +329,12 @@ const Pluviometros = ({ hideHeader = false }) => {
                 return 'Normal';
             };
 
-            const normalisedStations = [manualStation, ...apiData].map(st => {
+            // Só exibe a estação manual se for Santa Maria de Jetibá (sede com pluviômetro manual)
+            // ou se o cliente atual possuir leituras manuais cadastradas
+            const shouldIncludeManual = isSmjTenant || manualReadings.length > 0;
+            const combinedList = shouldIncludeManual ? [manualStation, ...apiData] : [...apiData];
+
+            const normalisedStations = combinedList.map(st => {
                 const acc24 = st.acc24hr || 0;
                 return {
                     ...st,
@@ -470,11 +493,12 @@ const Pluviometros = ({ hideHeader = false }) => {
     // Table Filtered Data
     const filteredStations = useMemo(() => {
         return stations.filter(s => {
-            const cityMatches = 'SANTA MARIA DE JETIBÁ'.toLowerCase().includes(cityFilter.toLowerCase()) || cityFilter === '';
-            const nameMatches = s.name.toLowerCase().includes(nameFilter.toLowerCase()) || nameFilter === '';
+            const stationCity = (s.cidade || tenantCityLabel).toLowerCase();
+            const cityMatches = stationCity.includes(cityFilter.toLowerCase()) || cityFilter === '';
+            const nameMatches = (s.name || '').toLowerCase().includes(nameFilter.toLowerCase()) || nameFilter === '';
             return cityMatches && nameMatches;
         });
-    }, [stations, cityFilter, nameFilter]);
+    }, [stations, cityFilter, nameFilter, tenantCityLabel]);
 
     // Risk level info text for modal
     const getRiskLabel = (acc24) => {
@@ -633,7 +657,7 @@ const Pluviometros = ({ hideHeader = false }) => {
                         </div>
                     ) : (
                         <MapContainer
-                            center={[-20.0246, -40.7464]}
+                            center={tenantCenter}
                             zoom={11}
                             maxZoom={22}
                             zoomControl={false}
@@ -710,7 +734,7 @@ const Pluviometros = ({ hideHeader = false }) => {
                                 </div>
                                 <div>Estação: <span className="font-semibold text-slate-500 dark:text-slate-400">{selectedStation.id}</span></div>
                                 <div>Fonte: <span className="font-semibold text-slate-500 dark:text-slate-400">{selectedStation.isManual ? 'Manual / Defesa Civil' : 'CEMADEN'}</span></div>
-                                <div>Município: <span className="font-semibold text-slate-500 dark:text-slate-400">SANTA MARIA DE JETIBÁ-ES</span></div>
+                                <div>Município: <span className="font-semibold text-slate-500 dark:text-slate-400">{(selectedStation.cidade || tenantCityLabel).toUpperCase()}-{tenantUfLabel}</span></div>
                                 <div>Coordenadas: <span className="font-mono text-slate-500 dark:text-slate-400">[{selectedStation.lat?.toFixed(3)}][{selectedStation.lng?.toFixed(3)}]</span></div>
                             </div>
                         </div>
@@ -733,7 +757,7 @@ const Pluviometros = ({ hideHeader = false }) => {
                             <ZoomOut size={18} />
                         </button>
                         <button
-                            onClick={() => mapInstance?.setView([-20.0246, -40.7464], 11)}
+                            onClick={() => mapInstance?.setView(tenantCenter, 11)}
                             className="w-9 h-9 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md text-slate-700 dark:text-slate-200 rounded-full flex items-center justify-center shadow-lg hover:bg-slate-50 active:scale-90 transition-all border border-slate-200/80 dark:border-slate-800"
                             title="Restaurar Visão"
                         >
@@ -1065,8 +1089,8 @@ const Pluviometros = ({ hideHeader = false }) => {
                                                         onClick={() => setAnalysisModalStation(station)}
                                                         className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-all ${analysisModalStation.id === station.id ? 'bg-blue-50/40 dark:bg-blue-950/20 font-bold' : ''}`}
                                                     >
-                                                        <td className="p-3 text-center text-[10px] font-bold text-slate-400">ES</td>
-                                                        <td className="p-3 uppercase">SANTA MARIA DE JETIBÁ</td>
+                                                        <td className="p-3 text-center text-[10px] font-bold text-slate-400">{tenantUfLabel}</td>
+                                                        <td className="p-3 uppercase">{station.cidade || tenantCityLabel}</td>
                                                         <td className="p-3 font-extrabold text-slate-900 dark:text-slate-100">{station.name}</td>
                                                         <td className="p-3 text-slate-450 font-mono text-[10.5px]">{formattedDate}</td>
                                                         <td className="p-3 text-center font-bold text-slate-800 dark:text-slate-200">{(station.acc1hr || 0).toFixed(1)}</td>

@@ -3,6 +3,7 @@ import {
     DEFAULT_TENANT_ID,
     DEFAULT_TENANT_FALLBACK,
     isStrictSuperAdmin,
+    isTenantModuleEnabled,
     getTenantById,
     listTenants,
 } from '../services/tenantService';
@@ -16,6 +17,7 @@ export const TenantContext = createContext({
     isSuperAdmin: false,
     loading: false,
     tableMissing: false,
+    isModuleEnabled: () => true,
     refreshTenant: async () => {},
     switchTenant: async () => {},
 });
@@ -77,6 +79,11 @@ export const TenantProvider = ({ userProfile, children }) => {
         }
     }, [isSuperAdmin, tenants]);
 
+    const isModuleEnabled = useCallback(
+        (moduleKey) => isTenantModuleEnabled(tenant, moduleKey),
+        [tenant]
+    );
+
     return (
         <TenantContext.Provider
             value={{
@@ -86,6 +93,7 @@ export const TenantProvider = ({ userProfile, children }) => {
                 isSuperAdmin,
                 loading,
                 tableMissing,
+                isModuleEnabled,
                 refreshTenant,
                 switchTenant,
             }}

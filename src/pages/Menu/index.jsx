@@ -9,9 +9,11 @@ import { useNavigate } from 'react-router-dom'
 import { openRedapPortal } from '../../utils/redapDomain'
 import { openAdminPortal } from '../../utils/adminDomain'
 import { isStrictSuperAdmin } from '../../services/tenantService'
+import { useTenant } from '../../contexts/TenantContext'
 
 const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode }) => {
     const navigate = useNavigate()
+    const { isModuleEnabled } = useTenant()
     const [syncDetail, setSyncDetail] = useState({ total: 0 })
     const [syncing, setSyncing] = useState(false)
     const [showProfileModal, setShowProfileModal] = useState(false)
@@ -287,7 +289,7 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                         </h3>
                         <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-[0_8px_30px_rgb(0,0,0,0.02)] rounded-3xl overflow-hidden flex flex-col">
                             
-                            {['Admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'admin'].includes(userProfile?.role) && (
+                            {isModuleEnabled('noprer') && ['Admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'admin'].includes(userProfile?.role) && (
                                 <button
                                     onClick={() => navigate('/noprer')}
                                     className="w-full p-5 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
@@ -322,7 +324,7 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                                 </button>
                             )}
 
-                            {['Admin', 'Administrador', 'administrador', 'Agente de Defesa Civil', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'admin'].includes(userProfile?.role) && (
+                            {isModuleEnabled('voluntarios') && ['Admin', 'Administrador', 'administrador', 'Agente de Defesa Civil', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'admin'].includes(userProfile?.role) && (
                                 <button
                                     onClick={() => navigate('/voluntarios')}
                                     className="w-full p-5 flex items-center justify-between hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors text-left"
@@ -344,7 +346,7 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                 )}
 
                 {/* ASSISTÊNCIA HUMANITÁRIA — seção dedicada para perfis sociais */}
-                {(['Assistente Social', 'Humanitario_Total', 'Humanitario_Leitura'].includes(userProfile?.role)) && (
+                {(isModuleEnabled('abrigos') && ['Assistente Social', 'Humanitario_Total', 'Humanitario_Leitura'].includes(userProfile?.role)) && (
                     <div className="md:hidden">
                         <h3 className="text-[10px] font-black text-emerald-500 uppercase tracking-[0.15em] mb-3 ml-2 flex items-center gap-2">
                             <HeartHandshake size={12} /> Assistência Humanitária
@@ -409,23 +411,25 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                     </h3>
                     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-[0_8px_30px_rgb(0,0,0,0.02)] rounded-3xl overflow-hidden flex flex-col">
                         
-                        <button
-                            onClick={() => navigate('/bi')}
-                            className="w-full p-5 flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
-                        >
-                            <div className="flex items-center">
-                                <div className="p-3 bg-blue-50 dark:bg-blue-900/30 text-blue-600 rounded-2xl mr-4">
-                                    <BarChart3 size={22} />
+                        {isModuleEnabled('bi') && (
+                            <button
+                                onClick={() => navigate('/bi')}
+                                className="w-full p-5 flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
+                            >
+                                <div className="flex items-center">
+                                    <div className="p-3 bg-blue-50 dark:bg-blue-900/30 text-blue-600 rounded-2xl mr-4">
+                                        <BarChart3 size={22} />
+                                    </div>
+                                    <div className="flex-1">
+                                        <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Business Intelligence (BI)</span>
+                                        <span className="text-[10px] font-black text-blue-500 uppercase tracking-widest leading-tight">Painel Analítico & Indicadores</span>
+                                    </div>
                                 </div>
-                                <div className="flex-1">
-                                    <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Business Intelligence (BI)</span>
-                                    <span className="text-[10px] font-black text-blue-500 uppercase tracking-widest leading-tight">Painel Analítico & Indicadores</span>
-                                </div>
-                            </div>
-                            <div className="bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[9px] font-black px-2 py-1 rounded-lg uppercase">BI</div>
-                        </button>
+                                <div className="bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[9px] font-black px-2 py-1 rounded-lg uppercase">BI</div>
+                            </button>
+                        )}
                         
-                        {['Admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'admin'].includes(userProfile?.role) && (
+                        {isModuleEnabled('placon') && ['Admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'admin'].includes(userProfile?.role) && (
                             <button
                                 onClick={() => navigate('/contingencia')}
                                 className="w-full p-5 flex items-center justify-between hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
@@ -443,24 +447,26 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                             </button>
                         )}
 
-                        <button
-                            onClick={() => navigate('/nortis')}
-                            className="w-full p-5 flex items-center justify-between hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
-                        >
-                            <div className="flex items-center">
-                                <div className="p-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 rounded-2xl mr-4">
-                                    <Book size={22} />
+                        {isModuleEnabled('nortis') && (
+                            <button
+                                onClick={() => navigate('/nortis')}
+                                className="w-full p-5 flex items-center justify-between hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
+                            >
+                                <div className="flex items-center">
+                                    <div className="p-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 rounded-2xl mr-4">
+                                        <Book size={22} />
+                                    </div>
+                                    <div className="flex-1">
+                                        <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Módulo NORTIS</span>
+                                        <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest leading-tight">Central de Legislação</span>
+                                    </div>
                                 </div>
-                                <div className="flex-1">
-                                    <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Módulo NORTIS</span>
-                                    <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest leading-tight">Central de Legislação</span>
-                                </div>
-                            </div>
-                            <div className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-[9px] font-black px-2 py-1 rounded-lg uppercase">Novo</div>
-                        </button>
+                                <div className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-[9px] font-black px-2 py-1 rounded-lg uppercase">Novo</div>
+                            </button>
+                        )}
 
 
-                        {(['Admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'admin',
+                        {(isModuleEnabled('redap') && ['Admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'admin',
                             'Redap_Geral', 'Redap_Setorial', 'Redap_Saude', 'Redap_Educacao', 'Redap_Obras', 'Redap_Agricultura',
                             'Redap_Social', 'Redap_Interior', 'Redap_Administracao', 'Redap_CDL', 'Redap_Cesan', 'Redap_DefesaSocial',
                             'Redap_EsporteTurismo', 'Redap_ServicosUrbanos', 'Redap_Transportes',
@@ -485,7 +491,7 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                             </button>
                         )}
 
-                        {(['Admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'admin',
+                        {(isModuleEnabled('mci') && ['Admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'admin',
                             'Redap_Geral', 'Redap_Setorial', 'Redap_Saude', 'Redap_Educacao', 'Redap_Obras', 'Redap_Agricultura',
                             'Redap_Social', 'Redap_Interior', 'Redap_Administracao', 'Redap_CDL', 'Redap_Cesan', 'Redap_DefesaSocial',
                             'Redap_EsporteTurismo', 'Redap_ServicosUrbanos', 'Redap_Transportes',
@@ -510,7 +516,7 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                             </button>
                         )}
 
-                        {['Agente de Defesa Civil', 'Técnico em Edificações', 'admin'].includes(userProfile?.role) && (
+                        {isModuleEnabled('vistorias') && ['Agente de Defesa Civil', 'Técnico em Edificações', 'admin'].includes(userProfile?.role) && (
                             <button
                                 onClick={() => navigate('/monitoramento/legado')}
                                 className="w-full p-5 flex items-center justify-between hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors text-left"
@@ -569,21 +575,6 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                             )}
 
                             <button
-                                onClick={() => navigate('/perfis')}
-                                className="w-full p-5 flex items-center justify-between hover:bg-fuchsia-50 dark:hover:bg-fuchsia-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
-                            >
-                                <div className="flex items-center">
-                                    <div className="p-3 bg-fuchsia-50 dark:bg-fuchsia-950/30 text-fuchsia-600 rounded-2xl mr-4">
-                                        <Shield size={22} />
-                                    </div>
-                                    <div className="flex-1">
-                                        <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Gerenciar Perfis</span>
-                                        <span className="text-[10px] font-black text-fuchsia-500 uppercase tracking-widest leading-tight">Atribuições e Permissões</span>
-                                    </div>
-                                </div>
-                            </button>
-
-                            <button
                                 onClick={() => navigate('/configuracoes')}
                                 className="w-full p-5 flex items-center justify-between hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
                             >
@@ -613,35 +604,39 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                                 </div>
                             </button>
 
-                            <button
-                                onClick={() => navigate('/georescue/dados')}
-                                className="w-full p-5 flex items-center justify-between hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
-                            >
-                                <div className="flex items-center">
-                                    <div className="p-3 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 rounded-2xl mr-4">
-                                        <Zap size={22} />
+                            {isModuleEnabled('georescue') && (
+                                <button
+                                    onClick={() => navigate('/georescue/dados')}
+                                    className="w-full p-5 flex items-center justify-between hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
+                                >
+                                    <div className="flex items-center">
+                                        <div className="p-3 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 rounded-2xl mr-4">
+                                            <Zap size={22} />
+                                        </div>
+                                        <div className="flex-1">
+                                            <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">GeoRescue - Base de Dados</span>
+                                            <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest leading-tight">Atualização de UCs & Rede Elétrica</span>
+                                        </div>
                                     </div>
-                                    <div className="flex-1">
-                                        <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">GeoRescue - Base de Dados</span>
-                                        <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest leading-tight">Atualização de UCs & Rede Elétrica</span>
-                                    </div>
-                                </div>
-                            </button>
+                                </button>
+                            )}
 
-                            <button
-                                onClick={() => navigate('/mrcr')}
-                                className="w-full p-5 flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left"
-                            >
-                                <div className="flex items-center">
-                                    <div className="p-3 bg-blue-50 dark:bg-blue-950/30 text-blue-600 rounded-2xl mr-4">
-                                        <Calculator size={22} />
+                            {isModuleEnabled('redap') && (
+                                <button
+                                    onClick={() => navigate('/mrcr')}
+                                    className="w-full p-5 flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left"
+                                >
+                                    <div className="flex items-center">
+                                        <div className="p-3 bg-blue-50 dark:bg-blue-950/30 text-blue-600 rounded-2xl mr-4">
+                                            <Calculator size={22} />
+                                        </div>
+                                        <div className="flex-1">
+                                            <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Módulo MRCR</span>
+                                            <span className="text-[10px] font-black text-blue-500 uppercase tracking-widest leading-tight">Referências de Custo</span>
+                                        </div>
                                     </div>
-                                    <div className="flex-1">
-                                        <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Módulo MRCR</span>
-                                        <span className="text-[10px] font-black text-blue-500 uppercase tracking-widest leading-tight">Referências de Custo</span>
-                                    </div>
-                                </div>
-                            </button>
+                                </button>
+                            )}
                         </div>
                     </div>
                 )}

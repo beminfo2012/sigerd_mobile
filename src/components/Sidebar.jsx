@@ -39,10 +39,12 @@ import ProfileModal from './ProfileModal';
 import ConfirmModal from './ConfirmModal';
 import { toast } from './ToastNotification';
 import { openRedapPortal } from '../utils/redapDomain';
+import { useTenant } from '../contexts/TenantContext';
 
 const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP_ROLES, isDarkMode, setIsDarkMode, setUserProfile }) => {
     const location = useLocation();
     const navigate = useNavigate();
+    const { isModuleEnabled } = useTenant();
     const [isCollapsed, setIsCollapsed] = useState(true);
     const [showUserMenu, setShowUserMenu] = useState(false);
     const [showProfileModal, setShowProfileModal] = useState(false);
@@ -136,7 +138,7 @@ const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP
             label: 'Business Intelligence',
             icon: Activity,
             path: '/bi',
-            moduleId: 'dashboard',
+            moduleId: 'bi',
             roles: AGENT_ROLES
         },
         {
@@ -232,12 +234,17 @@ const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP
         }
     ];
 
-    const filteredItems = navItems.filter(item =>
-        item.roles.includes(userProfile?.role) ||
-        userProfile?.role === 'Admin' ||
-        (item.moduleId && userProfile?.permissions?.[item.moduleId]?.ver === true) ||
-        item.path === '/menu'
-    );
+    const filteredItems = navItems.filter(item => {
+        if (item.moduleId && !isModuleEnabled(item.moduleId)) {
+            return false;
+        }
+        return (
+            item.roles.includes(userProfile?.role) ||
+            userProfile?.role === 'Admin' ||
+            (item.moduleId && userProfile?.permissions?.[item.moduleId]?.ver === true) ||
+            item.path === '/menu'
+        );
+    });
     return (
         <div className="hidden md:block w-16 h-full shrink-0 relative z-[3000]">
             <aside

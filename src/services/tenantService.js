@@ -92,6 +92,42 @@ export const AVAILABLE_MODULES = [
     { key: 'oficios', label: 'Ofícios COMPDEC', desc: 'Emissão e numeração de ofícios' },
 ];
 
+const MODULE_KEY_ALIASES = {
+    vistorias: 'vistorias',
+    ocorrencias: 'ocorrencias',
+    interdicoes: 'interdicoes',
+    interdicao: 'interdicoes',
+    noprer: 'noprer',
+    redap: 'redap',
+    abrigos: 'abrigos',
+    humanitaria: 'abrigos',
+    assisthumanitaria: 'abrigos',
+    voluntarios: 'voluntarios',
+    mci: 'mci',
+    nortis: 'nortis',
+    placon: 'placon',
+    contingencia: 'placon',
+    georescue: 'georescue',
+    bi: 'bi',
+    alertas: 'alertas',
+    pluviometros: 'alertas',
+    monitoramento: 'alertas',
+    oficios: 'oficios',
+};
+
+/**
+ * Verifica se um módulo está habilitado para o tenant (cliente) informado.
+ * Módulos centrais (dashboard, usuarios, perfis, configuracoes, menu, agenda) ficam sempre liberados.
+ */
+export const isTenantModuleEnabled = (tenant, moduleKey) => {
+    if (!moduleKey) return true;
+    const canonical = MODULE_KEY_ALIASES[String(moduleKey).toLowerCase()];
+    if (!canonical) return true;
+    const modulos = tenant?.modulos_ativos;
+    if (!modulos || typeof modulos !== 'object') return true;
+    return modulos[canonical] !== false;
+};
+
 export const PLANOS_TENANT = [
     { value: 'BASICO', label: 'Básico' },
     { value: 'PRO', label: 'Profissional' },

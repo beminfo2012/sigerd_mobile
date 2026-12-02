@@ -2,7 +2,6 @@ import React, { useState, useEffect, createContext, lazy, Suspense } from 'react
 import { BrowserRouter as Router, Routes, Route, Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Home, Map, FileText, AlertOctagon, Menu as MenuIcon } from 'lucide-react'
 import SyncBackground from './components/SyncBackground'
-import { notificationService } from './services/notificationService'
 import { ToastContainer } from './components/ToastNotification'
 import PWAUpdater from './components/PWAUpdater'
 
@@ -20,7 +19,6 @@ import MobileHeader from './components/MobileHeader'
 import MobileNavigation from './components/MobileNavigation'
 import { ativarSincronizacaoOfflineAutomatica } from './services/SincronizacaoVistorias'
 import { OperacaoProvider } from './contexts/OperacaoContext'
-import { NotificationProvider } from './contexts/NotificationContext'
 import { TenantProvider } from './contexts/TenantContext'
 import { isRedapSubdomain, isRedapStandalonePath } from './utils/redapDomain'
 import { isAdminSubdomain, isAdminStandalonePath } from './utils/adminDomain'
@@ -371,9 +369,11 @@ const AppContent = ({
                                     </ProtectedRoute>
                                 } />
                                 <Route path="/perfis" element={
-                                    <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'Coordenador', 'Coordenador de Proteção e Defesa Civil']}>
+                                    isUserSuperAdmin ? (
                                         <ProfileManagement />
-                                    </ProtectedRoute>
+                                    ) : (
+                                        <Navigate to="/" replace />
+                                    )
                                 } />
                                 <Route path="/configuracoes" element={
                                     <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Redap_Geral']}>
@@ -583,8 +583,16 @@ const AppContent = ({
 
                                 <Route path="/monitoramento/legado" element={<Navigate to="/legado/vistorias" replace />} />
                                 <Route path="/legado" element={<Navigate to="/legado/vistorias" replace />} />
-                                <Route path="/legado/vistorias" element={<LegadoDashboard />} />
-                                <Route path="/legado/oficios" element={<LegadoDashboard />} />
+                                <Route path="/legado/vistorias" element={
+                                    <ProtectedRoute user={userProfile}>
+                                        <LegadoDashboard />
+                                    </ProtectedRoute>
+                                } />
+                                <Route path="/legado/oficios" element={
+                                    <ProtectedRoute user={userProfile}>
+                                        <LegadoDashboard />
+                                    </ProtectedRoute>
+                                } />
 
                                 {/* REDAP Routes (Portal Dedicado Standalone - Anexo A Manual) */}
                                 <Route path="/redap" element={
@@ -896,7 +904,6 @@ function App() {
             } catch (e) { /* ignore */ }
 
             setIsLoading(false) // Release UI immediately
-            notificationService.requestPermission?.();
 
             // Background refresh happens via SyncBackground component
             refreshProfileFromServer();
@@ -1021,25 +1028,23 @@ function App() {
         <ErrorBoundary>
             <UserContext.Provider value={userProfile}>
                 <TenantProvider userProfile={userProfile}>
-                    <NotificationProvider>
-                        <Router>
-                            <AppContent
-                                isAuthenticated={isAuthenticated}
-                                userProfile={userProfile}
-                                setUserProfile={setUserProfile}
-                                activeTab={activeTab}
-                                setActiveTab={setActiveTab}
-                                handleLogout={handleLogout}
-                                handleLogin={handleLogin}
-                                AGENT_ROLES={AGENT_ROLES}
-                                HUMANITARIAN_ROLES={HUMANITARIAN_ROLES}
-                                HUMANITARIAN_FULL_ROLES={HUMANITARIAN_FULL_ROLES}
-                                REDAP_ROLES={REDAP_ROLES}
-                                isDarkMode={isDarkMode}
-                                setIsDarkMode={setIsDarkMode}
-                            />
-                        </Router>
-                    </NotificationProvider>
+                    <Router>
+                        <AppContent
+                            isAuthenticated={isAuthenticated}
+                            userProfile={userProfile}
+                            setUserProfile={setUserProfile}
+                            activeTab={activeTab}
+                            setActiveTab={setActiveTab}
+                            handleLogout={handleLogout}
+                            handleLogin={handleLogin}
+                            AGENT_ROLES={AGENT_ROLES}
+                            HUMANITARIAN_ROLES={HUMANITARIAN_ROLES}
+                            HUMANITARIAN_FULL_ROLES={HUMANITARIAN_FULL_ROLES}
+                            REDAP_ROLES={REDAP_ROLES}
+                            isDarkMode={isDarkMode}
+                            setIsDarkMode={setIsDarkMode}
+                        />
+                    </Router>
                     <ToastContainer />
                 </TenantProvider>
             </UserContext.Provider>

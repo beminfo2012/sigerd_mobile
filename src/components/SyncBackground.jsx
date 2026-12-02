@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react'
 import { syncPendingData, getPendingSyncCount, pullAllData } from '../services/db.js'
 import { supabase } from '../services/supabase'
-import { notificationService } from '../services/notificationService'
 
 const SyncBackground = () => {
     useEffect(() => {
@@ -61,13 +60,7 @@ const SyncBackground = () => {
             if (!navigator.onLine) return null;
 
             const channel = supabase
-                .channel('public:realtime_notifications')
-                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'vistorias' }, payload => {
-                    notificationService.notifyNewRecord('vistoria', payload.new);
-                })
-                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'redap_records' }, payload => {
-                    notificationService.notifyNewRecord('redap', payload.new);
-                })
+                .channel('public:realtime_agenda_sync')
                 .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'agenda_vistorias' }, () => {
                     console.log('[SyncBackground] New agenda item detected. Pulling...');
                     pullAllData(true);

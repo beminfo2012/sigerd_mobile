@@ -1,6 +1,7 @@
 import { openDB } from 'idb'
 import { supabase } from './supabase'
 import { toast } from '../components/ToastNotification'
+import { getActiveTenantSync, DEFAULT_TENANT_ID } from './tenantService'
 
 const DB_NAME = 'defesa-civil-db'
 const DB_VERSION = 36
@@ -347,8 +348,10 @@ const base64ToBlob = (base64) => {
 
 export const saveManualReading = async (volume, date, period = '1h') => {
     const db = await initDB()
+    const activeTenantId = getActiveTenantSync()?.id || DEFAULT_TENANT_ID
     const reading = {
         station_id: 'MANUAL_SEDE',
+        tenant_id: activeTenantId,
         volume: parseFloat(volume),
         date: date || new Date().toISOString(),
         period: period, // '1h', '24h', '48h', '96h'
@@ -370,10 +373,13 @@ export const saveManualReading = async (volume, date, period = '1h') => {
 
 export const getManualReadings = async () => {
     const db = await initDB()
-    // Get all readings
-    // In a real app with many readings, we'd use a cursor or index range
+    const activeTenantId = getActiveTenantSync()?.id || DEFAULT_TENANT_ID
     const all = await db.getAll('manual_readings')
-    return all.sort((a, b) => new Date(b.date) - new Date(a.date))
+    const filtered = all.filter(r => {
+        const rTenant = r?.tenant_id || DEFAULT_TENANT_ID
+        return rTenant === activeTenantId
+    })
+    return filtered.sort((a, b) => new Date(b.date) - new Date(a.date))
 }
 
 export const deleteManualReading = async (id) => {

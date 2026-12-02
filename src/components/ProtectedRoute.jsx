@@ -1,21 +1,19 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { useTenant } from '../contexts/TenantContext';
 
 /**
  * ProtectedRoute component to enforce Role-Based Access Control (RBAC)
- * 
- * @param {Object} props
- * @param {React.ReactNode} props.children - The component to render if authorized
- * @param {Object} props.user - The user profile object containing the role
- * @param {Array<string>} props.allowedRoles - List of roles permitted to access this route
- * @param {string} props.fallbackPath - Path to redirect to if authorization fails (defaults to /assisthumanitaria for limited roles)
+ * and Multi-Tenant enabled modules gating.
  */
 const getModuleForPath = (pathname) => {
     if (pathname === '/') return 'dashboard';
+    if (pathname.startsWith('/bi')) return 'bi';
     if (pathname.startsWith('/ocorrencias')) return 'ocorrencias';
-    if (pathname.startsWith('/vistorias')) return 'vistorias';
+    if (pathname.startsWith('/legado/oficios') || pathname.startsWith('/oficios')) return 'oficios';
+    if (pathname.startsWith('/vistorias') || pathname.startsWith('/legado')) return 'vistorias';
     if (pathname.startsWith('/interdicao') || pathname.startsWith('/interdicoes') || pathname.startsWith('/desinterdicao')) return 'interdicoes';
-    if (pathname.startsWith('/redap')) return 'redap';
+    if (pathname.startsWith('/redap') || pathname.startsWith('/mrcr')) return 'redap';
     if (pathname.startsWith('/assisthumanitaria') || pathname.startsWith('/pontos-apoio')) return 'humanitaria';
     if (pathname.startsWith('/voluntarios')) return 'voluntarios';
     if (pathname.startsWith('/mci')) return 'mci';
@@ -29,12 +27,14 @@ const getModuleForPath = (pathname) => {
     if (pathname.startsWith('/checklist-saida')) return 'checklist_saida';
     if (pathname.startsWith('/georescue')) return 'georescue';
     if (pathname.startsWith('/alerts') || pathname.startsWith('/alertas')) return 'alertas';
+    if (pathname.startsWith('/oficios')) return 'oficios';
     if (pathname.startsWith('/relatorio-situacional')) return 'dashboard';
     return null;
 };
 
 const ProtectedRoute = ({ children, user, allowedRoles, fallbackPath }) => {
     const location = useLocation();
+    const { isModuleEnabled } = useTenant();
 
     // Developer bypass for print previews
     const urlParams = new URLSearchParams(location.search);
@@ -48,6 +48,14 @@ const ProtectedRoute = ({ children, user, allowedRoles, fallbackPath }) => {
 
     const userRole = user.role || '';
     const moduleId = getModuleForPath(location.pathname);
+
+    // Block direct access to modules disabled for the active tenant
+    if (moduleId && !isModuleEnabled(moduleId)) {
+        if (location.pathname !== '/') {
+            return <Navigate to="/" replace />;
+        }
+    }
+
     const hasDynamicPermission = !!(moduleId && user.permissions?.[moduleId]?.ver === true);
 
     // Authorization check: Allow if no specific roles required, role matches, OR dynamic role_definitions permission grants access

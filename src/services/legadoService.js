@@ -1,7 +1,11 @@
 import { supabase } from './supabase';
 import localforage from 'localforage';
+import { getActiveTenantSync, DEFAULT_TENANT_ID } from './tenantService';
 
-const LEGADO_FORAGE_KEY = 'sigerd_legado_pdfs';
+const getLegadoForageKey = () => {
+    const tid = getActiveTenantSync()?.id || DEFAULT_TENANT_ID;
+    return tid === DEFAULT_TENANT_ID ? 'sigerd_legado_pdfs' : `sigerd_legado_pdfs_${tid}`;
+};
 
 /**
  * Busca o registro de PDF de uma vistoria legado.
@@ -25,7 +29,7 @@ export const getLegadoPdf = async (vistoriaId) => {
     
     // 2. Fallback para LocalForage
     try {
-        const localData = await localforage.getItem(LEGADO_FORAGE_KEY) || {};
+        const localData = await localforage.getItem(getLegadoForageKey()) || {};
         return localData[vistoriaId] || null;
     } catch (err) {
         console.error('Error fetching local legacy pdf:', err);
@@ -95,9 +99,9 @@ export const uploadLegadoPdf = async (vistoriaId, file) => {
     
     // 3. Salvar no cache local forage para acesso rápido e offline
     try {
-        const localData = await localforage.getItem(LEGADO_FORAGE_KEY) || {};
+        const localData = await localforage.getItem(getLegadoForageKey()) || {};
         localData[vistoriaId] = record;
-        await localforage.setItem(LEGADO_FORAGE_KEY, localData);
+        await localforage.setItem(getLegadoForageKey(), localData);
     } catch (err) {
         console.error('Error saving local legacy pdf:', err);
     }

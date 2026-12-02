@@ -19,7 +19,7 @@ import HeatmapLayer from '../../components/HeatmapLayer'
 import OrthofotsLayer from '../../components/OrthofotsLayer'
 import { BILinkFooter } from '../../components/dashboard/BILinkFooter'
 import { APP_VERSION } from '../../version'
-import { getActiveTenantSync } from '../../services/tenantService'
+import { getActiveTenantSync, DEFAULT_TENANT_ID } from '../../services/tenantService'
 
 
 const createCustomPin = (color) => {
@@ -458,7 +458,7 @@ const EventLogCard = ({ data, rainfall, cemadenAlerts }) => {
 
 // --- SUB-COMPONENT: TV MODE VIEW ---
 const TvModeDashboardView = ({
-    data, weather, cemadenAlerts, rainfall, statusInfo,
+    data, weather, cemadenAlerts, rainfall,
     viewMode, setViewMode, mapFilter, mapStyle,
     navigate, activeContingencyPlan, load, refreshRainfall, getWeatherIcon,
     limiteSMJ
@@ -662,35 +662,6 @@ const TvModeDashboardView = ({
                             <button onClick={() => setDrawerOpen(false)} className="w-7 h-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-500 hover:bg-slate-100 font-bold">✕</button>
                         </div>
 
-                        {/* Gauge de Contingência do Modelo */}
-                        <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex flex-col items-center text-center shadow-sm">
-                            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">◆ NÍVEL DE CONTINGÊNCIA</div>
-                            <svg className="w-full max-w-[180px] h-auto" viewBox="0 0 240 150">
-                                <defs>
-                                    <linearGradient id="htmlGaugeGrad" x1="0" y1="0" x2="1" y2="0">
-                                        <stop offset="0%" stopColor="#3B82F6" />
-                                        <stop offset="33%" stopColor="#22C55E" />
-                                        <stop offset="66%" stopColor="#F5C518" />
-                                        <stop offset="100%" stopColor="#EF4444" />
-                                    </linearGradient>
-                                </defs>
-                                <path d="M 20 130 A 100 100 0 0 1 220 130" fill="none" stroke="url(#htmlGaugeGrad)" strokeWidth="16" strokeLinecap="round" opacity="0.9" />
-                                <g transform={`rotate(${statusInfo.label === 'NORMAL' ? -25 : statusInfo.label === 'ATENÇÃO' ? 35 : 80} 120 130)`} style={{ transformOrigin: '120px 130px', transition: 'transform 1.1s cubic-bezier(.3,1.3,.4,1)' }}>
-                                    <line x1="120" y1="130" x2="120" y2="42" stroke="#16213E" strokeWidth="4" strokeLinecap="round" />
-                                </g>
-                                <circle cx="120" cy="130" r="9" fill="#16213E" />
-                                <circle cx="120" cy="130" r="4" fill="#FFFFFF" />
-                            </svg>
-                            <div className="font-extrabold text-base text-slate-800 mt-1">
-                                Nível <span className="text-amber-700">{statusInfo.label === 'NORMAL' ? '1' : statusInfo.label === 'ATENÇÃO' ? '2' : '3'}</span> — <span>{statusInfo.label}</span>
-                            </div>
-                            <div className="text-[11px] text-slate-500 font-medium mt-0.5">Chuva moderada na região. Equipes em prontidão.</div>
-                            <div className="w-full h-1.5 bg-slate-200 rounded-full mt-2.5 overflow-hidden">
-                                <div className="h-full rounded-full bg-gradient-to-r from-blue-500 via-emerald-500 to-amber-500" style={{ width: statusInfo.label === 'NORMAL' ? '25%' : '75%' }} />
-                            </div>
-                            <div className="text-[9px] text-slate-400 font-bold tracking-wider uppercase mt-2">Protocolo de monitoramento ativo</div>
-                        </div>
-
                         {/* KPI Cards (Ocorrências e Chuva) */}
                         <div className="grid grid-cols-2 gap-3">
                             <div className="bg-gradient-to-br from-blue-50 to-blue-50/20 border border-blue-200/60 p-3.5 rounded-2xl">
@@ -744,46 +715,13 @@ const TvModeDashboardView = ({
         </div>
     );
 };// --- 1. TV STRATEGIC OVERVIEW (Dashboard Consolidado) ---
-const TV_StrategicOverview = ({ data, statusInfo, isDark, rainfall, weather, sheltersData, navigate, activeContingencyPlan, getWeatherIcon, limiteSMJ }) => (
+const TV_StrategicOverview = ({ data, isDark, rainfall, weather, sheltersData, navigate, activeContingencyPlan, getWeatherIcon, limiteSMJ }) => (
     <div className="grid grid-cols-12 gap-3 md:gap-4 lg:gap-5 xl:gap-6 3xl:gap-8 4xl:gap-12 tv:gap-16 h-full">
         {/* Left Column: Contingencia, Previsão, Ações do Plano & Stats */}
         <div className="col-span-4 flex flex-col gap-3 md:gap-4 lg:gap-5 xl:gap-6 3xl:gap-8 4xl:gap-12 tv:gap-16 overflow-y-auto custom-scrollbar">
-            {/* Indicador de Ponteiro (Gauge) do Nível de Contingência — Modelo HTML */}
+            {/* Resumo do Plano de Contingência / Ações Vigentes */}
             <div className="bg-white border border-slate-200 p-4 lg:p-5 xl:p-6 3xl:p-10 flex flex-col justify-center items-center text-center shadow-md rounded-[20px] lg:rounded-[28px] xl:rounded-[32px] 3xl:rounded-[40px] shrink-0">
-                <div className="text-[10.5px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 mb-1">
-                    ◆ NÍVEL DE CONTINGÊNCIA
-                </div>
-                <div className="relative w-full max-w-[220px] flex flex-col items-center">
-                    <svg className="w-full h-auto max-w-[200px]" viewBox="0 0 240 150">
-                        <defs>
-                            <linearGradient id="tvGaugeGrad" x1="0" y1="0" x2="1" y2="0">
-                                <stop offset="0%" stopColor="#3B82F6" />
-                                <stop offset="33%" stopColor="#22C55E" />
-                                <stop offset="66%" stopColor="#F5C518" />
-                                <stop offset="100%" stopColor="#EF4444" />
-                            </linearGradient>
-                        </defs>
-                        <path d="M 20 130 A 100 100 0 0 1 220 130" fill="none" stroke="url(#tvGaugeGrad)" strokeWidth="16" strokeLinecap="round" opacity="0.9" />
-                        <g transform={`rotate(${statusInfo.label === 'NORMAL' ? -25 : statusInfo.label === 'ATENÇÃO' ? 35 : 80} 120 130)`} style={{ transformOrigin: '120px 130px', transition: 'transform 1.1s cubic-bezier(.3,1.3,.4,1)' }}>
-                            <line x1="120" y1="130" x2="120" y2="42" stroke="#16213E" strokeWidth="4" strokeLinecap="round" />
-                        </g>
-                        <circle cx="120" cy="130" r="9" fill="#16213E" />
-                        <circle cx="120" cy="130" r="4" fill="#FFFFFF" />
-                    </svg>
-                    <div className="font-extrabold text-lg text-slate-800 mt-1">
-                        Nível <span className="text-amber-700">{statusInfo.label === 'NORMAL' ? '1' : statusInfo.label === 'ATENÇÃO' ? '2' : '3'}</span> — <span>{statusInfo.label}</span>
-                    </div>
-                    <div className="text-xs text-slate-400 font-semibold mt-0.5">
-                        {statusInfo.label === 'NORMAL' ? 'Monitoramento de rotina em curso.' : 'Chuva moderada/intensa na região. Equipes em prontidão.'}
-                    </div>
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden border border-slate-200">
-                        <div className="h-full rounded-full bg-gradient-to-r from-blue-500 via-emerald-500 to-amber-500" style={{ width: statusInfo.label === 'NORMAL' ? '25%' : '75%' }} />
-                    </div>
-                    <div className="text-[9px] text-slate-400 font-bold tracking-wider uppercase mt-1.5">Protocolo de monitoramento ativo</div>
-                </div>
-
-                {/* Resumo do Plano de Contingência / Ações Vigentes */}
-                <div className="w-full bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-left space-y-2 mt-3">
+                <div className="w-full bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-left space-y-2">
                     <div className="flex justify-between items-center border-b border-slate-200/60 pb-1.5">
                         <span className="text-[9px] lg:text-[10px] 3xl:text-sm font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                             <Activity size={13} className="text-blue-600" /> Ações do Plano de Contingência
@@ -1732,7 +1670,7 @@ const openReportInNewTab = (loc, currentViewMode) => {
 const MobileDashboardView = ({
     data, weather, rainfall, cemadenAlerts, syncDetail, syncing, handleSync,
     handleClearCache, handleExportKML, navigate, setShowForecast, pluvioLoading,
-    showReportMenu, setShowReportMenu, getWeatherIcon, statusInfo,
+    showReportMenu, setShowReportMenu, getWeatherIcon,
     viewMode, setViewMode, mapFilter, setMapFilter, timeFilter, setTimeFilter, mapStyle, setMapStyle,
     chartMode, setChartMode, activeContingencyPlan, load, loadRainfallOnly, limiteSMJ
 }) => {
@@ -1788,7 +1726,6 @@ const MobileDashboardView = ({
             weather={weather}
             cemadenAlerts={cemadenAlerts}
             rainfall={rainfall}
-            statusInfo={statusInfo}
             viewMode={viewMode}
             setViewMode={setViewMode}
             mapFilter={mapFilter}
@@ -2482,7 +2419,7 @@ const AlertasCemadenCard = ({ navigate }) => {
 const WebViewDashboardView = ({
     data, weather, rainfall, cemadenAlerts, syncDetail, syncing, handleSync,
     handleClearCache, handleExportKML, navigate, setShowForecast, pluvioLoading,
-    showReportMenu, setShowReportMenu, getWeatherIcon, handleGenerateReport, statusInfo,
+    showReportMenu, setShowReportMenu, getWeatherIcon, handleGenerateReport,
     viewMode, setViewMode, mapFilter, setMapFilter, timeFilter, setTimeFilter, mapStyle, setMapStyle,
     chartMode, setChartMode, activeContingencyPlan, load, loadRainfallOnly, limiteSMJ
 }) => {
@@ -2522,7 +2459,6 @@ const WebViewDashboardView = ({
             weather={weather}
             cemadenAlerts={cemadenAlerts}
             rainfall={rainfall}
-            statusInfo={statusInfo}
             viewMode={viewMode}
             setViewMode={setViewMode}
             mapFilter={mapFilter}
@@ -2597,28 +2533,8 @@ const WebViewDashboardView = ({
                             </div>
                         )}
 
-                        {/* Top 5 Cards Grid */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-[14px]">
-                            {/* Card 1: Risk Level */}
-                            <div className={`p-[17px_17px_15px] rounded-[14px] flex flex-col justify-between relative overflow-hidden group transition-all shadow-[0_6px_15px_rgba(25,48,76,0.10)] h-full min-h-[140px] text-white after:content-[''] after:absolute after:-right-7 after:-bottom-10 after:w-[110px] after:h-[110px] after:rounded-full after:bg-white/[0.055] after:pointer-events-none ${statusInfo.loading || statusInfo.label === 'CONSULTANDO...'
-                                    ? 'bg-gradient-to-br from-[#5a6b7f] to-[#3e5065]'
-                                    : statusInfo.label === 'NORMAL'
-                                        ? 'bg-gradient-to-br from-[#22b57e] to-[#0e9668]'
-                                        : 'bg-gradient-to-br from-[#cf4436] to-[#9c2620]'
-                                }`}>
-                                <div className="flex flex-col gap-2 relative z-10">
-                                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider opacity-95">
-                                        <Shield size={15} className="shrink-0" />
-                                        <span className="uppercase">STATUS</span>
-                                    </div>
-                                    <span className="text-[29px] font-extrabold leading-none tracking-tight uppercase">{statusInfo.label}</span>
-                                    <div className="text-[10px] font-bold opacity-90 tracking-wide uppercase">CONDIÇÃO GERAL</div>
-                                </div>
-                                <div className="h-[6px] rounded-full bg-white/20 overflow-hidden mt-4 relative z-10">
-                                    <div className="h-full rounded-full bg-white/95 transition-all duration-500" style={{ width: '100%' }} />
-                                </div>
-                            </div>
-
+                        {/* Top 4 Cards Grid */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-[14px]">
                             {/* Card 2: INMET Alerts */}
                             {!isOperador && (() => {
                                 const inmetAlerts = data.alerts || [];
@@ -3202,58 +3118,6 @@ const Dashboard = () => {
     const [pluvioLoading, setPluvioLoading] = useState(true)
     const [activeContingencyPlan, setActiveContingencyPlan] = useState(null)
 
-
-    const statusInfo = useMemo(() => {
-        if (climateLoading) {
-            return {
-                label: 'CONSULTANDO...',
-                color: 'bg-slate-400',
-                text: 'text-slate-500',
-                bg: 'bg-slate-50',
-                dot: 'bg-slate-400 animate-pulse',
-                loading: true
-            }
-        }
-
-        const inmet = data?.alerts || []
-        const cemaden = cemadenAlerts || []
-        const allAlerts = [...inmet, ...cemaden]
-
-        // Default: Normal State
-        let highest = 'NORMAL'
-        let color = 'bg-emerald-500'
-        let text = 'text-emerald-500'
-        let bg = 'bg-emerald-50'
-        let dot = 'bg-emerald-500'
-
-        if (allAlerts.length > 0) {
-            // Base Alert State
-            highest = 'ATENÇÃO'
-            color = 'bg-amber-500'
-            text = 'text-amber-600'
-            bg = 'bg-amber-50'
-            dot = 'bg-amber-500'
-
-            const severities = allAlerts.map(a => String(a.severidade || a.nivel || '').toLowerCase())
-
-            if (severities.some(s => s.includes('grande') || s.includes('extremo') || s.includes('vermelho'))) {
-                highest = 'G. PERIGO'
-                color = 'bg-red-600'
-                text = 'text-red-700'
-                bg = 'bg-red-50'
-                dot = 'bg-red-600'
-            } else if (severities.some(s => s.includes('perigo') || s.includes('laranja') || s.includes('alerta'))) {
-                highest = 'PERIGO'
-                color = 'bg-orange-500'
-                text = 'text-orange-600'
-                bg = 'bg-orange-50'
-                dot = 'bg-orange-500'
-            }
-        }
-
-        return { label: highest, color, text, bg, dot }
-    }, [data?.alerts, cemadenAlerts])
-
     // Responsive Switch Logic
     useEffect(() => {
         const handleResize = () => setIsMobile(window.innerWidth < 1024)
@@ -3286,11 +3150,19 @@ const Dashboard = () => {
             }
 
             const activeTenantPluv = getActiveTenantSync()
+            const isSmjPluv = !activeTenantPluv?.id || activeTenantPluv.id === DEFAULT_TENANT_ID
             const pluvQuery = new URLSearchParams({
                 ibge: activeTenantPluv?.codigo_ibge || '3204559',
                 uf: activeTenantPluv?.uf || 'ES',
                 municipio: activeTenantPluv?.nome_curto || activeTenantPluv?.nome || 'Santa Maria de Jetibá',
             })
+            if (activeTenantPluv?.latitude_padrao != null && activeTenantPluv?.longitude_padrao != null) {
+                pluvQuery.set('lat', String(activeTenantPluv.latitude_padrao))
+                pluvQuery.set('lng', String(activeTenantPluv.longitude_padrao))
+            }
+            if (Array.isArray(activeTenantPluv?.estacoes_ana) && activeTenantPluv.estacoes_ana.length > 0) {
+                pluvQuery.set('ana_stations', JSON.stringify(activeTenantPluv.estacoes_ana))
+            }
             const res = await fetch(`/api/pluviometros?${pluvQuery.toString()}`).catch(() => null)
             let apiData = []
             if (res && res.ok) {
@@ -3310,12 +3182,12 @@ const Dashboard = () => {
                 };
             });
 
-            // If API returned no stations, populate default CEMADEN stations
+            // If API returned no stations, try CEMADEN direct; fallback to hardcoded SMJ metadata ONLY for SMJ
             if (formattedApi.length === 0) {
                 const cemadenStations = await cemadenService.getRainfallData().catch(() => []);
                 if (cemadenStations && cemadenStations.length > 0) {
                     formattedApi = cemadenStations;
-                } else {
+                } else if (isSmjPluv) {
                     formattedApi = Object.keys(STATION_METADATA)
                         .filter(id => id !== 'SEDE_DEFESA_CIVIL')
                         .map(id => ({
@@ -3330,15 +3202,20 @@ const Dashboard = () => {
                 }
             }
 
-            const combined = [
-                {
-                    ...manualStation,
-                    lat: (STATION_METADATA['SEDE_DEFESA_CIVIL'] || {}).lat || -20.0406,
-                    lon: (STATION_METADATA['SEDE_DEFESA_CIVIL'] || {}).lon || -40.7456,
-                    lng: (STATION_METADATA['SEDE_DEFESA_CIVIL'] || {}).lon || -40.7456
-                },
-                ...formattedApi
-            ].map(station => {
+            const shouldIncludeManual = isSmjPluv || (manualReadings && manualReadings.length > 0);
+            const rawCombined = shouldIncludeManual
+                ? [
+                    {
+                        ...manualStation,
+                        lat: activeTenantPluv?.latitude_padrao ?? (STATION_METADATA['SEDE_DEFESA_CIVIL'] || {}).lat ?? -20.0406,
+                        lon: activeTenantPluv?.longitude_padrao ?? (STATION_METADATA['SEDE_DEFESA_CIVIL'] || {}).lon ?? -40.7456,
+                        lng: activeTenantPluv?.longitude_padrao ?? (STATION_METADATA['SEDE_DEFESA_CIVIL'] || {}).lon ?? -40.7456
+                    },
+                    ...formattedApi
+                ]
+                : [...formattedApi];
+
+            const combined = rawCombined.map(station => {
                 let level = 'Normal';
                 const acc24 = station.rainRaw || 0;
                 if (acc24 >= 80) level = 'Extremo';
@@ -3674,7 +3551,7 @@ const Dashboard = () => {
                 String(l.risk).includes('Médio') || String(l.risk).includes('Média') || String(l.risk).includes('Atenção')
             );
 
-            const currentStatus = statusInfo || { label: 'NORMAL', bg: '#10b981', text: 'white' };
+            const currentStatus = { label: 'NORMAL', bg: '#10b981', text: 'white' };
 
             const validStations = (rainfall || []).filter(p => (p.acc24hr || p.rainRaw || 0) > 0);
             const avgAcc = validStations.length > 0
@@ -3771,7 +3648,7 @@ const Dashboard = () => {
     const commonProps = {
         data, weather, rainfall, cemadenAlerts, syncDetail, syncing, handleSync,
         handleClearCache, handleExportKML, navigate, setShowForecast, pluvioLoading,
-        showReportMenu, setShowReportMenu, getWeatherIcon, handleGenerateReport, statusInfo,
+        showReportMenu, setShowReportMenu, getWeatherIcon, handleGenerateReport,
         viewMode, setViewMode, mapFilter, setMapFilter, timeFilter, setTimeFilter, mapStyle, setMapStyle,
         chartMode, setChartMode,
         activeContingencyPlan,

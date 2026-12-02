@@ -2,8 +2,17 @@
 import { supabase } from './supabase';
 import localforage from 'localforage';
 import legacyData from '../data/legacy_oficios.json';
+import { getActiveTenantSync, DEFAULT_TENANT_ID } from './tenantService';
 
-const OFICIOS_FORAGE_KEY = 'sigerd_oficios_rascunhos';
+const isSmjActiveTenant = () => {
+    const t = getActiveTenantSync();
+    return !t?.id || t.id === DEFAULT_TENANT_ID;
+};
+
+const getOficiosForageKey = () => {
+    const tid = getActiveTenantSync()?.id || DEFAULT_TENANT_ID;
+    return tid === DEFAULT_TENANT_ID ? 'sigerd_oficios_rascunhos' : `sigerd_oficios_rascunhos_${tid}`;
+};
 
 /**
  * Retorna os cartões de estatísticas e gráficos para a aba Legado de Ofícios.
@@ -17,11 +26,14 @@ export const getLegadoResumo = async () => {
         if (!error && data && data.length > 0) {
             return processResumoData(data);
         }
+        if (!error && Array.isArray(data) && !isSmjActiveTenant()) {
+            return processResumoData([]);
+        }
     } catch (e) {
         console.warn('Supabase oficios fetch failed, using local dataset fallback:', e);
     }
 
-    return processResumoData(legacyData);
+    return processResumoData(isSmjActiveTenant() ? legacyData : []);
 };
 
 function processResumoData(items) {
@@ -82,16 +94,16 @@ export const getOficiosList = async ({ year = 'Todos', searchQuery = '', status 
                     : item.arquivo_pdf_url
             }));
         } else {
-            dataset = legacyData;
+            dataset = isSmjActiveTenant() ? legacyData : [];
         }
     } catch (e) {
         console.warn('Fallback to legacy JSON data for list:', e);
-        dataset = legacyData;
+        dataset = isSmjActiveTenant() ? legacyData : [];
     }
 
-    // Adiciona rascunhos salvos no localforage
+    // Adiciona rascunhos salvos no localforage (isolados por cliente)
     try {
-        const rascunhos = await localforage.getItem(OFICIOS_FORAGE_KEY) || {};
+        const rascunhos = await localforage.getItem(getOficiosForageKey()) || {};
         const listRascunhos = Object.values(rascunhos);
         dataset = [...listRascunhos, ...dataset];
     } catch (err) {
@@ -176,9 +188,9 @@ export const saveRascunhoOficio = async (oficioData) => {
     };
 
     try {
-        const rascunhos = await localforage.getItem(OFICIOS_FORAGE_KEY) || {};
+        const rascunhos = await localforage.getItem(getOficiosForageKey()) || {};
         rascunhos[id] = record;
-        await localforage.setItem(OFICIOS_FORAGE_KEY, rascunhos);
+        await localforage.setItem(getOficiosForageKey(), rascunhos);
     } catch (e) {
         console.error('Erro ao salvar rascunho localmente:', e);
     }
@@ -227,10 +239,10 @@ export const emitirOficio = async (oficioData) => {
     }
 
     try {
-        const rascunhos = await localforage.getItem(OFICIOS_FORAGE_KEY) || {};
+        const rascunhos = await localforage.getItem(getOficiosForageKey()) || {};
         if (rascunhos[record.id]) {
             delete rascunhos[record.id];
-            await localforage.setItem(OFICIOS_FORAGE_KEY, rascunhos);
+            await localforage.setItem(getOficiosForageKey(), rascunhos);
         }
     } catch (err) {
         console.error('Error clearing local draft:', err);
@@ -244,9 +256,9 @@ export const emitirOficio = async (oficioData) => {
  */
 export const deleteRascunhoOficio = async (id) => {
     try {
-        const rascunhos = await localforage.getItem(OFICIOS_FORAGE_KEY) || {};
+        const rascunhos = await localforage.getItem(getOficiosForageKey()) || {};
         delete rascunhos[id];
-        await localforage.setItem(OFICIOS_FORAGE_KEY, rascunhos);
+        await localforage.setItem(getOficiosForageKey(), rascunhos);
     } catch (e) {
         console.error('Error deleting local draft:', e);
     }
