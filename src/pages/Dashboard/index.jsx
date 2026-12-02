@@ -510,7 +510,9 @@ const TvModeDashboardView = ({
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_#22c55e]" /> AO VIVO
                         </span>
                     </h1>
-                    <div className="text-[10.5px] text-slate-400 font-bold uppercase tracking-widest">SANTA MARIA DE JETIBÁ • ES</div>
+                    <div className="text-[10.5px] text-slate-400 font-bold uppercase tracking-widest">
+                        {(getActiveTenantSync()?.nome_curto || getActiveTenantSync()?.nome || 'Santa Maria de Jetibá').toUpperCase()} • {(getActiveTenantSync()?.uf || 'ES').toUpperCase()}
+                    </div>
                 </div>
 
                 <div className="flex items-center gap-2 text-[10px] text-slate-500 bg-white border border-slate-200/80 px-3 py-1.5 rounded-xl font-bold">
@@ -2637,7 +2639,7 @@ const WebViewDashboardView = ({
                                             {Math.round(weather.current.temp || 0)}°C
                                         </div>
                                         <div className="text-[9px] font-extrabold text-[#9aa6b4] uppercase tracking-[0.45px] mt-[4px]">
-                                            PREVISÃO • SANTA MARIA DE JETIBÁ
+                                            PREVISÃO • {(getActiveTenantSync()?.nome_curto || getActiveTenantSync()?.nome || 'Santa Maria de Jetibá').toUpperCase()}
                                         </div>
                                     </div>
                                 </div>
@@ -3343,7 +3345,7 @@ const Dashboard = () => {
 
             const fetchClimate = async () => {
                 try {
-                    const activeTenantClimate = getActiveTenantSync();
+                    const activeTenantClimate = tenant?.id ? tenant : getActiveTenantSync();
                     const parsedLat = Number(activeTenantClimate?.latitude_padrao);
                     const parsedLon = Number(activeTenantClimate?.longitude_padrao);
                     const lat = Number.isFinite(parsedLat) && parsedLat !== 0 ? parsedLat : -20.0246;
