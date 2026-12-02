@@ -233,7 +233,7 @@ export const getTenantById = async (id) => {
             .from('tenants')
             .select('*')
             .eq('id', targetId)
-            .single();
+            .maybeSingle();
 
         if (error) {
             if (isTableMissingError(error)) return DEFAULT_TENANT_FALLBACK;
@@ -420,7 +420,7 @@ export const getPlatformGeneralSettings = async () => {
             .from('system_settings')
             .select('*')
             .eq('key', 'platform_general')
-            .single();
+            .maybeSingle();
 
         if (error) {
             if (isTableMissingError(error) || error.code === 'PGRST116') {

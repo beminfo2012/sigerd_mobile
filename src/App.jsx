@@ -893,37 +893,88 @@ function App() {
             });
         }, 10000);
 
-        const auth = localStorage.getItem('auth')
-        if (auth === 'true') {
-            setIsAuthenticated(true)
+        const clearStaleSession = async () => {
+            console.warn('[Auth] Sessão Supabase ausente ou expirada online. Solicitando novo login.');
+            localStorage.removeItem('auth');
+            localStorage.removeItem('userProfile');
+            localStorage.removeItem('sigerd_active_tenant_v1');
+            localStorage.removeItem('sigerd_last_tenant_id');
+            setIsAuthenticated(false);
+            setUserProfile(null);
+            setIsLoading(false);
+        };
 
-            // Load cached profile instantly
-            try {
-                const saved = localStorage.getItem('userProfile');
-                if (saved) setUserProfile(JSON.parse(saved));
-            } catch (e) { /* ignore */ }
+        const initSession = async () => {
+            const auth = localStorage.getItem('auth');
+            if (auth === 'true') {
+                if (navigator.onLine) {
+                    try {
+                        const { data: { session } } = await supabase.auth.getSession();
+                        if (!session || !session.user) {
+                            await clearStaleSession();
+                            return;
+                        }
+                    } catch (e) {
+                        console.warn('[Auth] Erro ao verificar sessão:', e);
+                    }
+                }
 
-            setIsLoading(false) // Release UI immediately
+                setIsAuthenticated(true);
 
-            // Background refresh happens via SyncBackground component
-            refreshProfileFromServer();
-        } else {
-            setIsLoading(false)
-        }
+                // Load cached profile instantly
+                try {
+                    const saved = localStorage.getItem('userProfile');
+                    if (saved) setUserProfile(JSON.parse(saved));
+                } catch (e) { /* ignore */ }
+
+                setIsLoading(false); // Release UI immediately
+
+                // Background refresh happens via SyncBackground component
+                refreshProfileFromServer();
+            } else {
+                setIsLoading(false);
+            }
+        };
+
+        initSession();
+
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+            if (event === 'SIGNED_OUT' && navigator.onLine) {
+                localStorage.removeItem('auth');
+                localStorage.removeItem('userProfile');
+                localStorage.removeItem('sigerd_active_tenant_v1');
+                setIsAuthenticated(false);
+                setUserProfile(null);
+            }
+        });
 
         // Ativa a sincronização "blindada" de vistorias proposta pelo usuário
         ativarSincronizacaoOfflineAutomatica();
 
-        return () => clearTimeout(safetyTimer);
+        return () => {
+            clearTimeout(safetyTimer);
+            subscription?.unsubscribe();
+        };
     }, [])
 
 
     // Background-only: refreshes profile from Supabase (never blocks UI)
     const refreshProfileFromServer = () => {
         if (!navigator.onLine) return;
-        supabase.auth.getUser().then(({ data }) => {
-            if (!data?.user) return;
-            return supabase.from('profiles').select('*').eq('id', data.user.id).single();
+        supabase.auth.getUser().then(({ data, error }) => {
+            if (error || !data?.user) {
+                // Sessão inválida/expirada em produção: evita ficar travado em modo anônimo (0 registros / 406)
+                if (navigator.onLine) {
+                    console.warn('[Auth] JWT inválido/ausente no background, redirecionando para login...');
+                    localStorage.removeItem('auth');
+                    localStorage.removeItem('userProfile');
+                    localStorage.removeItem('sigerd_active_tenant_v1');
+                    setIsAuthenticated(false);
+                    setUserProfile(null);
+                }
+                return null;
+            }
+            return supabase.from('profiles').select('*').eq('id', data.user.id).maybeSingle();
         }).then(async result => {
             if (result?.data) {
                 if (result.data.is_active === false) {

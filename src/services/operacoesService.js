@@ -8,7 +8,7 @@ export const operacoesService = {
       .select('*')
       .eq('municipio_id', municipioId)
       .eq('status', 'em_andamento')
-      .single();
+      .maybeSingle();
     
     if (error && error.code !== 'PGRST116') { // PGRST116 is the code for 0 rows returned
       console.error('Erro ao buscar operação ativa:', error);
