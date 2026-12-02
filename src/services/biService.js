@@ -1,21 +1,56 @@
 import { supabase } from './supabase';
-import { getAllVistoriasLocal, getAllInterdicoesLocal, getRemoteVistoriasCache, initDB } from './db';
+import { getAllVistoriasLocal, getAllInterdicoesLocal, initDB } from './db';
 import { getOcorrenciasLocal } from './ocorrenciasDb';
 import { getAlertasCemaden } from './alertasCemadenService';
+import { getActiveTenantSync, DEFAULT_TENANT_ID } from './tenantService';
 
 /**
- * Utilitário seguro para buscas remotas com timeout rápido de 1.5s
- * Garante que se o Supabase demorar ou estiver offline, a página carrega instantaneamente com dados locais.
+ * Utilitário seguro para buscas remotas com timeout adequado (12s)
+ * Garante que o BI carregue todos os registros reais do Supabase sem truncar nos caches locais.
  */
-const safeFetch = async (promise, fallback = []) => {
+const safeFetch = async (promise, fallback = [], label = 'query') => {
   try {
     const res = await Promise.race([
       promise,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 1500))
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`Timeout (${label})`)), 12000))
     ]);
+    if (res?.error) {
+      console.warn(`[biService] Erro ao buscar ${label}:`, res.error.message);
+      return fallback;
+    }
     return res?.data || fallback;
   } catch (e) {
+    console.warn(`[biService] Fallback acionado em ${label}:`, e?.message || e);
     return fallback;
+  }
+};
+
+const fetchTenantTable = async (table, selectCols, activeTenantId, { orderCol = 'created_at', limitVal = 2000 } = {}) => {
+  try {
+    const buildQuery = (withTenant) => {
+      let q = supabase.from(table).select(selectCols);
+      if (withTenant && activeTenantId) q = q.eq('tenant_id', activeTenantId);
+      if (orderCol) q = q.order(orderCol, { ascending: false });
+      if (limitVal) q = q.limit(limitVal);
+      return q;
+    };
+
+    const res = await Promise.race([
+      buildQuery(true),
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`Timeout (${table})`)), 12000))
+    ]);
+
+    if (res?.error && (res.error.code === '42703' || String(res.error.message || '').includes('tenant_id'))) {
+      return await safeFetch(buildQuery(false), [], table);
+    }
+    if (res?.error) {
+      console.warn(`[biService] Erro ao buscar ${table}:`, res.error.message);
+      return [];
+    }
+    return res?.data || [];
+  } catch (e) {
+    console.warn(`[biService] Fallback acionado em ${table}:`, e?.message || e);
+    return [];
   }
 };
 
@@ -46,11 +81,14 @@ export const biService = {
    */
   async getOverview({ periodo = '12m', localidade = 'todas', tipologia = 'todas', customRules = null } = {}) {
     const rules = { ...this.getDefaultRules(), ...(customRules || {}) };
+    const activeTenant = getActiveTenantSync();
+    const activeTenantId = activeTenant?.id || DEFAULT_TENANT_ID;
+    const municipioNome = activeTenant?.nome_curto || activeTenant?.nome || 'Município';
 
-    // 1. Busca paralela ultra-rápida e segura de todas as fontes de dados
+    // 1. Busca paralela otimizada (colunas leves) de todas as fontes de dados do tenant ativo
+    const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
     const [
       vLocal,
-      vCache,
       vRemote,
       oLocal,
       oRemote,
@@ -65,48 +103,50 @@ export const biService = {
       estacoesRioRaw
     ] = await Promise.all([
       getAllVistoriasLocal().catch(() => []),
-      getRemoteVistoriasCache().catch(() => []),
-      navigator.onLine ? safeFetch(supabase.from('vistorias').select('*').order('created_at', { ascending: false })) : Promise.resolve([]),
+      isOnline ? fetchTenantTable('vistorias', 'id, vistoria_id, created_at, data_hora, solicitante, endereco, bairro, informacoes_complementares, latitude, longitude, coordenadas, tipo_info, categoria_risco, subtipos_risco, nivel_risco, situacao_observada, observacoes, agente', activeTenantId) : Promise.resolve([]),
       getOcorrenciasLocal().catch(() => []),
-      navigator.onLine ? safeFetch(supabase.from('ocorrencias_operacionais').select('id, ocorrencia_id, ocorrencia_id_format, created_at, updated_at, data_ocorrencia, horario_ocorrencia, solicitante, cpf, telefone, tem_solicitante_especifico, endereco, bairro, lat, lng, mortos, feridos, enfermos, desalojados, desabrigados, desaparecidos, outros_afetados, tem_danos_humanos, tipo_ocorrencia, nivel_gravidade, categoria_risco, nivel_risco, subtipos_risco, descricao_danos, observacoes, encaminhada, status, orgao_solicitado, orgao_atendeu, risco_pessoas_estruturas, horario_encaminhamento, numero_ocorrencia_externa, observacao_encaminhamento, historico_status, accuracy, gps_timestamp').order('created_at', { ascending: false }).limit(200)) : Promise.resolve([]),
+      isOnline ? fetchTenantTable('ocorrencias_operacionais', 'id, ocorrencia_id, ocorrencia_id_format, created_at, updated_at, data_ocorrencia, horario_ocorrencia, solicitante, cpf, telefone, tem_solicitante_especifico, endereco, bairro, lat, lng, mortos, feridos, enfermos, desalojados, desabrigados, desaparecidos, outros_afetados, tem_danos_humanos, tipo_ocorrencia, nivel_gravidade, categoria_risco, nivel_risco, subtipos_risco, descricao_danos, observacoes, encaminhada, status, orgao_solicitado, orgao_atendeu, risco_pessoas_estruturas, horario_encaminhamento, numero_ocorrencia_externa, observacao_encaminhamento, historico_status, accuracy, gps_timestamp', activeTenantId) : Promise.resolve([]),
       getAllInterdicoesLocal().catch(() => []),
-      navigator.onLine ? safeFetch(supabase.from('interdicoes').select('*').order('created_at', { ascending: false })) : Promise.resolve([]),
+      isOnline ? fetchTenantTable('interdicoes', 'id, interdicao_id, created_at, data_hora, municipio, bairro, endereco, informacoes_complementares, latitude, longitude, coordenadas, risco_tipo, risco_grau, situacao_observada, medida_tipo, medida_prazo, medida_prazo_data, evacuacao_necessaria, agente, status', activeTenantId) : Promise.resolve([]),
       (async () => { try { const db = await initDB(); return await db.getAll('desinterdicoes'); } catch { return []; } })(),
-      navigator.onLine ? safeFetch(supabase.from('desinterdicoes').select('*')) : Promise.resolve([]),
+      isOnline ? fetchTenantTable('desinterdicoes', '*', activeTenantId, { orderCol: null, limitVal: 2000 }) : Promise.resolve([]),
       getAlertasCemaden().catch(() => []),
-      navigator.onLine ? safeFetch(supabase.from('alertas_inmet').select('*')) : Promise.resolve([]),
-      navigator.onLine ? safeFetch(supabase.from('noprer').select('*').order('created_at', { ascending: false })) : Promise.resolve([]),
-      navigator.onLine ? safeFetch(supabase.from('pluviometros_cemaden').select('*')) : Promise.resolve([]),
-      navigator.onLine ? safeFetch(supabase.from('estacoes_hidro').select('*')) : Promise.resolve([])
+      isOnline ? safeFetch(supabase.from('alertas_inmet').select('id, tipo, severidade, inicio, fim, created_at, descricao, instrucoes'), [], 'alertas_inmet') : Promise.resolve([]),
+      isOnline ? fetchTenantTable('noprer', '*', activeTenantId) : Promise.resolve([]),
+      isOnline ? safeFetch(supabase.from('pluviometros_cemaden').select('*'), [], 'pluviometros_cemaden') : Promise.resolve([]),
+      isOnline ? safeFetch(supabase.from('estacoes_hidro').select('*'), [], 'estacoes_hidro') : Promise.resolve([])
     ]);
 
-    // 2. Consolidação e Deduplicação de Vistorias
+    const belongsToTenant = (rec) => !rec?.tenant_id || rec.tenant_id === activeTenantId;
+
+    // 2. Consolidação e Deduplicação de Vistorias (prioriza remoto, mescla apenas pendentes locais do tenant)
     const vMap = new Map();
-    [...vRemote, ...vCache, ...vLocal].forEach((v, idx) => {
+    [...(vRemote || []), ...(vLocal || []).filter(v => v && (!v.synced || vRemote.length === 0) && belongsToTenant(v))].forEach((v, idx) => {
       if (!v) return;
-      const businessId = v.vistoria_id || v.vistoriaId || v.id_vistoria;
+      const businessId = v.vistoria_id || v.vistoriaId || v.id_vistoria || v.supabase_id;
       const key = businessId ? String(businessId) : (v.id ? `v-${v.id}` : `idx-v-${idx}`);
-      vMap.set(key, v);
+      if (!vMap.has(key)) vMap.set(key, v);
     });
     let vistorias = Array.from(vMap.values());
 
     // 3. Consolidação e Deduplicação de Ocorrências
     const oMap = new Map();
-    [...oRemote, ...oLocal].forEach((o, idx) => {
+    [...(oRemote || []), ...(oLocal || []).filter(o => o && (!o.synced || oRemote.length === 0) && belongsToTenant(o))].forEach((o, idx) => {
       if (!o) return;
-      const businessId = o.ocorrencia_id_format || o.ocorrencia_id || o.id_ocorrencia;
+      const businessId = o.ocorrencia_id_format || o.ocorrencia_id || o.id_ocorrencia || o.supabase_id;
       const key = businessId ? String(businessId) : (o.id ? `o-${o.id}` : `idx-o-${idx}`);
-      oMap.set(key, o);
+      if (!oMap.has(key)) oMap.set(key, o);
     });
     let ocorrencias = Array.from(oMap.values());
 
     // 4. Consolidação de Interdições e Desinterdições
-    const allDesinterdicoes = [...(dRemote || []), ...(dLocal || [])];
+    const allDesinterdicoes = [...(dRemote || []), ...(dLocal || []).filter(belongsToTenant)];
     const iMap = new Map();
-    [...iRemote, ...iLocal].forEach((i, idx) => {
+    [...(iRemote || []), ...(iLocal || []).filter(i => i && (!i.synced || iRemote.length === 0) && belongsToTenant(i))].forEach((i, idx) => {
       if (!i) return;
-      const businessId = i.interdicao_id || i.interdicaoId;
+      const businessId = i.interdicao_id || i.interdicaoId || i.supabase_id;
       const key = businessId ? String(businessId) : (i.id ? `i-${i.id}` : `idx-i-${idx}`);
+      if (iMap.has(key)) return;
 
       const linkedDesint = allDesinterdicoes.filter(d => 
         (d.interdicao_id && (d.interdicao_id === i.interdicao_id || d.interdicao_id === i.interdicaoId || d.interdicao_id === i.id)) ||
@@ -142,52 +182,44 @@ export const biService = {
         nivel: (a.nivel_atual || a.nivel || 'ALERTA').toUpperCase(),
         status: (a.status || 'ATIVO').toUpperCase(),
         origem: 'CEMADEN',
-        municipio: a.municipio || 'Santa Maria de Jetibá',
-        localidade: a.bairro || a.municipio || 'Santa Maria de Jetibá',
+        municipio: a.municipio || municipioNome,
+        localidade: a.bairro || a.municipio || municipioNome,
         data: a.criado_em || a.data_abertura || a.created_at || new Date().toISOString(),
         detalhes: a.cenario_risco || a.situacao_atual || 'Monitoramento meteorológico e hidrológico ativo'
       })),
-      ...(alertasInmetRaw || []).map(i => ({
-        id: i.id || `inmet-${Math.random()}`,
-        titulo: `Aviso INMET: ${i.tipo || i.descricao || 'Alerta Meteorológico'}`,
-        tipo: i.tipo || 'INMET Meteorológico',
-        nivel: String(i.severidade || 'Perigo Potencial').toUpperCase(),
-        status: 'ATIVO',
-        origem: 'INMET',
-        municipio: 'Santa Maria de Jetibá / Região',
-        localidade: 'Região Municipal',
-        data: i.inicio || i.created_at || new Date().toISOString(),
-        detalhes: i.instrucoes || i.msg || i.descricao || 'Alerta emitido pelo Instituto Nacional de Meteorologia'
-      }))
+      ...(alertasInmetRaw || []).map(i => {
+        const nowMs = Date.now();
+        const inicioMs = i.inicio ? new Date(i.inicio).getTime() : null;
+        const fimMs = i.fim ? new Date(i.fim).getTime() : null;
+        const isVigente = (!inicioMs || isNaN(inicioMs) || inicioMs <= nowMs) && (fimMs && !isNaN(fimMs) && fimMs >= nowMs);
+        return {
+          id: i.id || `inmet-${Math.random()}`,
+          titulo: `Aviso INMET: ${i.tipo || i.descricao || 'Alerta Meteorológico'}`,
+          tipo: i.tipo || 'INMET Meteorológico',
+          nivel: String(i.severidade || 'Perigo Potencial').toUpperCase(),
+          status: isVigente ? 'ATIVO' : 'EXPIRADO',
+          origem: 'INMET',
+          municipio: municipioNome,
+          localidade: municipioNome,
+          data: i.inicio || i.created_at || new Date().toISOString(),
+          detalhes: i.instrucoes || i.msg || i.descricao || 'Alerta emitido pelo Instituto Nacional de Meteorologia'
+        };
+      })
     ];
 
-    if (alertasLista.length === 0) {
-      alertasLista.push(
-        {
-          id: 'alt-sim-1',
-          titulo: 'Alerta CEMADEN #4012 - Risco de Deslizamento',
-          tipo: 'Movimento de Massa / Deslizamento',
-          nivel: 'ALERTA',
-          status: 'ATIVO',
-          origem: 'CEMADEN',
-          municipio: 'Santa Maria de Jetibá',
-          localidade: 'Vila Jetibá',
-          data: new Date(Date.now() - 3600000 * 2).toISOString(),
-          detalhes: 'Acumulado pluviométrico elevado nas últimas 6h (42mm).'
-        },
-        {
-          id: 'alt-sim-2',
-          titulo: 'Aviso INMET - Chuvas Intensas',
-          tipo: 'Meteorológico',
-          nivel: 'PERIGO POTENCIAL',
-          status: 'ATIVO',
-          origem: 'INMET',
-          municipio: 'Santa Maria de Jetibá',
-          localidade: 'Centro',
-          data: new Date(Date.now() - 3600000 * 5).toISOString(),
-          detalhes: 'Previsão de pancadas de chuva acompanhadas de rajadas de vento.'
-        }
-      );
+    // --- FILTRAGEM POR PERÍODO ---
+    const periodoDays = { '7d': 7, '30d': 30, '90d': 90, '6m': 180, '12m': 365 }[periodo] || null;
+    if (periodoDays) {
+      const cutoff = Date.now() - periodoDays * 24 * 60 * 60 * 1000;
+      const withinPeriod = (dtStr) => {
+        if (!dtStr) return true;
+        const t = new Date(dtStr).getTime();
+        return isNaN(t) || t >= cutoff;
+      };
+      vistorias = vistorias.filter(v => withinPeriod(v.data_vistoria || v.data_hora || v.created_at));
+      ocorrencias = ocorrencias.filter(o => withinPeriod(o.data_ocorrencia || o.created_at));
+      interdicoes = interdicoes.filter(i => withinPeriod(i.data_interdicao || i.created_at));
+      noprers = noprers.filter(n => withinPeriod(n.data_emissao || n.created_at));
     }
 
     // --- FILTRAGEM POR LOCALIDADE & TIPOLOGIA ---
@@ -236,7 +268,7 @@ export const biService = {
     const estacoesMeteo = this.processEstacoesMeteorologicas(pluviometrosRaw);
     const estacoesHidro = this.processEstacoesHidrologicas(estacoesRioRaw);
 
-    const chuvaMax24h = Math.max(...estacoesMeteo.map(e => e.chuva24h), 28.5);
+    const chuvaMax24h = estacoesMeteo.length > 0 ? Math.max(...estacoesMeteo.map(e => e.chuva24h), 0) : 0;
 
     // --- CÁLCULO DA SITUAÇÃO DO MUNICÍPIO ---
     const situacaoMunicipio = this.calcularSituacaoMunicipio(
@@ -582,109 +614,34 @@ export const biService = {
       }));
     }
 
-    return [
-      {
-        id: 'est-1',
-        nome: 'Estação Pluviométrica Centro (CEMADEN)',
-        bairro: 'Centro',
-        lat: -20.0358,
-        lng: -40.7489,
-        chuva1h: 3.5,
-        chuva3h: 11.2,
-        chuva6h: 21.0,
-        chuva24h: 34.5,
-        temperatura: 22.1,
-        umidade: 86,
-        vento: 12.0,
-        status: 'OPERACIONAL',
-        ultimaLeitura: 'Há 12 min'
-      },
-      {
-        id: 'est-2',
-        nome: 'Estação Pluviométrica Vila Jetibá',
-        bairro: 'Vila Jetibá',
-        lat: -20.0482,
-        lng: -40.7612,
-        chuva1h: 6.8,
-        chuva3h: 18.4,
-        chuva6h: 32.1,
-        chuva24h: 48.2,
-        temperatura: 20.8,
-        umidade: 91,
-        vento: 18.5,
-        status: 'OPERACIONAL',
-        ultimaLeitura: 'Há 8 min'
-      },
-      {
-        id: 'est-3',
-        nome: 'Estação Pluviométrica Caramuru',
-        bairro: 'Caramuru',
-        lat: -20.0124,
-        lng: -40.7256,
-        chuva1h: 1.2,
-        chuva3h: 5.4,
-        chuva6h: 12.1,
-        chuva24h: 19.8,
-        temperatura: 23.0,
-        umidade: 79,
-        vento: 9.4,
-        status: 'OPERACIONAL',
-        ultimaLeitura: 'Há 15 min'
-      }
-    ];
+    return [];
   },
 
   processEstacoesHidrologicas(raw) {
     if (Array.isArray(raw) && raw.length > 0) {
-      return raw.map(h => ({
-        id: h.id || h.cod_estacao,
-        rio: h.rio || h.nome_rio || 'Rio Santa Maria da Vitória',
-        ponto: h.ponto_medicao || h.localizacao || 'Ponte Central',
-        bairro: h.bairro || 'Centro',
-        lat: parseFloat(h.latitude || -20.036),
-        lng: parseFloat(h.longitude || -40.749),
-        nivelAtual: parseFloat(h.nivel_atual || 2.45),
-        nivelNormal: parseFloat(h.nivel_normal || 1.20),
-        nivelAtencao: parseFloat(h.nivel_atencao || 2.20),
-        nivelAlerta: parseFloat(h.nivel_alerta || 3.00),
-        nivelCritico: parseFloat(h.nivel_critico || 3.80),
-        tendencia: h.tendencia || 'Subindo',
-        statusDesc: h.nivel_atual > 3.0 ? 'Nível crítico em elevação rápida' : h.nivel_atual > 2.2 ? 'Nível de atenção - subida constante' : 'Nível dentro da normalidade'
-      }));
+      return raw.map(h => {
+        const nivelAtual = parseFloat(h.nivel_atual || 0);
+        const nivelAtencao = parseFloat(h.nivel_atencao || 2.20);
+        const nivelAlerta = parseFloat(h.nivel_alerta || 3.00);
+        return {
+          id: h.id || h.cod_estacao,
+          rio: h.rio || h.nome_rio || 'Rio monitorado',
+          ponto: h.ponto_medicao || h.localizacao || 'Ponto de medição',
+          bairro: h.bairro || 'Não informado',
+          lat: parseFloat(h.latitude || 0),
+          lng: parseFloat(h.longitude || 0),
+          nivelAtual,
+          nivelNormal: parseFloat(h.nivel_normal || 1.20),
+          nivelAtencao,
+          nivelAlerta,
+          nivelCritico: parseFloat(h.nivel_critico || 3.80),
+          tendencia: h.tendencia || 'Estável',
+          statusDesc: nivelAtual > nivelAlerta ? 'Nível crítico em elevação rápida' : nivelAtual > nivelAtencao ? 'Nível de atenção - subida constante' : 'Nível dentro da normalidade'
+        };
+      });
     }
 
-    return [
-      {
-        id: 'rio-1',
-        rio: 'Rio Santa Maria da Vitória',
-        ponto: 'Ponte Central - Av. Frederico Grulke',
-        bairro: 'Centro',
-        lat: -20.0365,
-        lng: -40.7492,
-        nivelAtual: 2.45,
-        nivelNormal: 1.20,
-        nivelAtencao: 2.10,
-        nivelAlerta: 2.90,
-        nivelCritico: 3.60,
-        tendencia: 'Subindo',
-        statusDesc: 'Nível em cota de ATENÇÃO com subida de +12cm/h devido às chuvas na cabeceira.'
-      },
-      {
-        id: 'rio-2',
-        rio: 'Córrego Jetibá',
-        ponto: 'Trecho Vila Jetibá',
-        bairro: 'Vila Jetibá',
-        lat: -20.0460,
-        lng: -40.7580,
-        nivelAtual: 1.85,
-        nivelNormal: 0.80,
-        nivelAtencao: 1.60,
-        nivelAlerta: 2.20,
-        nivelCritico: 2.80,
-        tendencia: 'Estável',
-        statusDesc: 'Nível estabilizado na cota de atenção. Vazão sem represamento recente.'
-      }
-    ];
+    return [];
   },
 
   buildMonthlySeries(vistorias, ocorrencias, alertas, noprers) {
@@ -744,10 +701,10 @@ export const biService = {
     const series = this.buildMonthlySeries(vistorias, [], [], []);
     return series.map(s => ({
       label: s.label,
-      'R1 - Baixo': s.R1 || Math.floor(Math.random() * 5) + 2,
-      'R2 - Médio': s.R2 || Math.floor(Math.random() * 4) + 1,
-      'R3 - Alto': s.R3 || Math.floor(Math.random() * 3),
-      'R4 - Muito Alto': s.R4 || (Math.random() > 0.7 ? 1 : 0)
+      'R1 - Baixo': s.R1 || 0,
+      'R2 - Médio': s.R2 || 0,
+      'R3 - Alto': s.R3 || 0,
+      'R4 - Muito Alto': s.R4 || 0
     }));
   },
 
@@ -918,7 +875,7 @@ export const biService = {
       }).length;
 
       const estacao = estacoesMeteo.find(e => (e.bairro || '').toUpperCase().includes(bName)) || estacoesMeteo[0];
-      const chuva24h = estacao ? estacao.chuva24h : 25;
+      const chuva24h = estacao ? estacao.chuva24h : 0;
 
       let nivelCorrelacao = 'Moderada';
       let corCorrelacao = '#f59e0b';

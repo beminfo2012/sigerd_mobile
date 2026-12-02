@@ -23,14 +23,14 @@ export default function BiGridSec2({ data }) {
     datasets: [
       {
         label: 'Vistorias',
-        data: data?.monthlySeries ? data.monthlySeries.map(m => m.vistorias) : [120, 150, 180, 90, 110, 160, 200, 220, 190, 140, 130, 170],
+        data: data?.monthlySeries ? data.monthlySeries.map(m => m.vistorias) : defaultLabels.map(() => 0),
         backgroundColor: '#2F5FDB',
         borderRadius: 4,
         maxBarThickness: 20,
       },
       {
         label: 'Ocorrências',
-        data: data?.monthlySeries ? data.monthlySeries.map(m => m.ocorrencias) : [30, 45, 60, 20, 25, 40, 70, 80, 50, 35, 25, 40],
+        data: data?.monthlySeries ? data.monthlySeries.map(m => m.ocorrencias) : defaultLabels.map(() => 0),
         backgroundColor: '#FF5722',
         borderRadius: 4,
         maxBarThickness: 20,
@@ -54,14 +54,11 @@ export default function BiGridSec2({ data }) {
     'Outros': '#CBD5E1'
   };
 
-  let tipLabels = ['Estrutural', 'Ambiental', 'Hidrológico', 'Geológico'];
-  let tipValues = [450, 120, 310, 280];
-  let tipColors = ['#9AA2B6', '#12B981', '#2F5FDB', '#FF5722'];
+  let tipLabels = [];
+  let tipValues = [];
+  let tipColors = [];
 
   if (data?.tipologiaDistribution && data.tipologiaDistribution.length > 0) {
-    tipLabels = [];
-    tipValues = [];
-    tipColors = [];
     data.tipologiaDistribution.forEach(t => {
       tipLabels.push(t.label);
       tipValues.push(t.count);
@@ -70,15 +67,15 @@ export default function BiGridSec2({ data }) {
   }
 
   const tipologiaData = {
-    labels: tipLabels,
+    labels: tipLabels.length > 0 ? tipLabels : ['Sem registros'],
     datasets: [{
-      data: tipValues,
-      backgroundColor: tipColors,
+      data: tipValues.length > 0 ? tipValues : [0],
+      backgroundColor: tipColors.length > 0 ? tipColors : ['#E2E8F0'],
       borderWidth: 0,
     }]
   };
 
-  const totalTipologia = tipologiaData.datasets[0].data.reduce((a, b) => a + b, 0);
+  const totalTipologia = tipValues.reduce((a, b) => a + b, 0);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

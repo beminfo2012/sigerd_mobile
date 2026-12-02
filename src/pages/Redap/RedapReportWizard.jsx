@@ -888,7 +888,24 @@ const RedapReportWizard = () => {
                                                                             disabled={isReadOnly}
                                                                             placeholder="Ex: 15"
                                                                             value={reg.percentual_populacao ?? ''}
-                                                                            onChange={(e) => updateAmbientalReg(item, { percentual_populacao: e.target.value })}
+                                                                            onChange={(e) => {
+                                                                                const raw = e.target.value;
+                                                                                if (raw === '') {
+                                                                                    updateAmbientalReg(item, { percentual_populacao: '' });
+                                                                                    return;
+                                                                                }
+                                                                                const num = parseFloat(raw);
+                                                                                if (isNaN(num)) return;
+                                                                                if (num > 100) {
+                                                                                    updateAmbientalReg(item, { percentual_populacao: '100' });
+                                                                                    return;
+                                                                                }
+                                                                                if (num < 0) {
+                                                                                    updateAmbientalReg(item, { percentual_populacao: '0' });
+                                                                                    return;
+                                                                                }
+                                                                                updateAmbientalReg(item, { percentual_populacao: raw });
+                                                                            }}
                                                                             className="w-full px-3 py-2 pr-8 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 text-xs font-black outline-none"
                                                                         />
                                                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-black text-slate-400">%</span>
