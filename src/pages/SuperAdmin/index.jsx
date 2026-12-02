@@ -20,6 +20,7 @@ import {
     DEFAULT_PLATFORM_SETTINGS,
     slugifyTenant,
     fetchIbgeMunicipioGeojson,
+    computeGeojsonBoundsAndCenter,
     listTenants,
     createTenant,
     updateTenant,
@@ -288,7 +289,12 @@ const SuperAdminPage = () => {
         try {
             const geojson = await fetchIbgeMunicipioGeojson(ibge);
             updateFormField('limite_municipal_geojson', geojson);
-            toast.success('Limite territorial oficial carregado da API do IBGE!');
+            const geoInfo = computeGeojsonBoundsAndCenter(geojson);
+            if (geoInfo?.center) {
+                updateFormField('latitude_padrao', geoInfo.center[0]);
+                updateFormField('longitude_padrao', geoInfo.center[1]);
+            }
+            toast.success('Limite territorial e coordenadas oficiais carregados da API do IBGE!');
         } catch (err) {
             toast.error(err.message || 'Erro ao buscar limite territorial no IBGE.');
         } finally {

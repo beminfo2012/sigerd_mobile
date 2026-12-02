@@ -4,7 +4,7 @@ import { ArrowLeft, RefreshCw, Share2, CloudRain, Calendar, AlertTriangle, Waves
 import { ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Legend, ResponsiveContainer, Tooltip, AreaChart, Area } from 'recharts'
 import { saveManualReading, getManualReadings } from '../../services/db'
 import { STATION_METADATA } from '../../services/cemaden'
-import { DEFAULT_TENANT_ID } from '../../services/tenantService'
+import { DEFAULT_TENANT_ID, resolveTenantCenter } from '../../services/tenantService'
 import { useTenant } from '../../contexts/TenantContext'
 import { sharePluviometricReport } from '../../utils/pluviometricShareUtils'
 import { MapContainer, TileLayer, useMap, useMapEvents, Marker, GeoJSON } from 'react-leaflet'
@@ -12,19 +12,23 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import LimiteSMJLayer from '../../components/LimiteSMJLayer'
 
-// Helper to parse dates safely from ISO or BR formats
+// Helper to parse dates safely from BR (DD/MM/YY HH:MM) or ISO formats
+// Verifica formato brasileiro ANTES de `new Date()` para evitar inversão dia/mês (ex: 02/12/26 virar 12/02/26)
 const parseDateSafe = (dateStr) => {
     if (!dateStr) return null;
-    const parsed = new Date(dateStr);
-    if (!isNaN(parsed.getTime())) return parsed;
-    
-    // Format: DD/MM/YY HH:MM or DD/MM/YYYY HH:MM
-    const match = dateStr.match(/^(\d{2})\/(\d{2})\/(\d{2,4})\s+(\d{2}):(\d{2})/);
-    if (match) {
-        const [_, day, month, year, hour, minute] = match;
+    const raw = String(dateStr).trim();
+
+    // Format: DD/MM/YY HH:MM(:SS) or DD/MM/YYYY HH:MM(:SS) (CEMADEN retorna em UTC)
+    const brMatch = raw.match(/^(\d{2})\/(\d{2})\/(\d{2,4})(?:[\sT]+(\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (brMatch) {
+        const [, day, month, year, hour = '00', minute = '00', second = '00'] = brMatch;
         const fullYear = year.length === 2 ? `20${year}` : year;
-        return new Date(`${fullYear}-${month}-${day}T${hour}:${minute}:00`);
+        const d = new Date(`${fullYear}-${month}-${day}T${hour}:${minute}:${second}Z`);
+        if (!isNaN(d.getTime())) return d;
     }
+
+    const parsed = new Date(raw);
+    if (!isNaN(parsed.getTime())) return parsed;
     return null;
 };
 
@@ -210,10 +214,7 @@ const Pluviometros = ({ hideHeader = false }) => {
     
     const { tenant } = useTenant();
     const isSmjTenant = !tenant?.id || tenant.id === DEFAULT_TENANT_ID;
-    const tenantCenter = useMemo(
-        () => [tenant?.latitude_padrao ?? -20.0246, tenant?.longitude_padrao ?? -40.7464],
-        [tenant?.latitude_padrao, tenant?.longitude_padrao]
-    );
+    const tenantCenter = useMemo(() => resolveTenantCenter(tenant), [tenant]);
     const tenantCityLabel = (tenant?.nome_curto || tenant?.nome || 'Santa Maria de Jetibá').toUpperCase();
     const tenantUfLabel = (tenant?.uf || 'ES').toUpperCase();
 
@@ -240,10 +241,27 @@ const Pluviometros = ({ hideHeader = false }) => {
     }, [tenant?.id, tenant?.codigo_ibge, tenant?.uf]);
 
     useEffect(() => {
-        if (mapInstance && tenantCenter) {
+        if (!mapInstance) return;
+        const validCoords = stations
+            .filter(s => Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng)))
+            .map(s => [Number(s.lat), Number(s.lng)]);
+
+        if (validCoords.length > 1) {
+            try {
+                const bounds = L.latLngBounds(validCoords);
+                if (bounds.isValid()) {
+                    mapInstance.fitBounds(bounds, { padding: [55, 55], maxZoom: 12 });
+                    return;
+                }
+            } catch { /* fallback below */ }
+        } else if (validCoords.length === 1) {
+            mapInstance.setView(validCoords[0], 12);
+            return;
+        }
+        if (tenantCenter) {
             mapInstance.setView(tenantCenter, 11);
         }
-    }, [mapInstance, tenantCenter]);
+    }, [mapInstance, tenantCenter, stations]);
 
     // Set first station as default for charts once loaded
     useEffect(() => {
@@ -288,8 +306,8 @@ const Pluviometros = ({ hideHeader = false }) => {
                 acc96hr: manualAcc96h,
                 level: 0,
                 flow: 0,
-                lat: tenant?.latitude_padrao ?? manualMeta.lat ?? -20.0406,
-                lng: tenant?.longitude_padrao ?? manualMeta.lon ?? -40.7456,
+                lat: tenantCenter[0] ?? manualMeta.lat ?? -20.0406,
+                lng: tenantCenter[1] ?? manualMeta.lon ?? -40.7456,
                 lastUpdate: lastManualDate,
                 isManual: true
             };
@@ -300,9 +318,9 @@ const Pluviometros = ({ hideHeader = false }) => {
                 uf: tenant?.uf || 'ES',
                 municipio: tenant?.nome_curto || tenant?.nome || 'Santa Maria de Jetibá',
             });
-            if (tenant?.latitude_padrao != null && tenant?.longitude_padrao != null) {
-                pluvParams.set('lat', String(tenant.latitude_padrao));
-                pluvParams.set('lng', String(tenant.longitude_padrao));
+            if (Number.isFinite(tenantCenter[0]) && Number.isFinite(tenantCenter[1])) {
+                pluvParams.set('lat', String(tenantCenter[0]));
+                pluvParams.set('lng', String(tenantCenter[1]));
             }
             if (Array.isArray(tenant?.estacoes_ana) && tenant.estacoes_ana.length > 0) {
                 pluvParams.set('ana_stations', JSON.stringify(tenant.estacoes_ana));
@@ -315,8 +333,8 @@ const Pluviometros = ({ hideHeader = false }) => {
                     const meta = STATION_METADATA[st.id] || STATION_METADATA[st.id + 'A'] || {};
                     return {
                         ...st,
-                        lat: meta.lat || st.lat || null,
-                        lng: meta.lon || st.lng || st.lon || null
+                        lat: st.lat ?? meta.lat ?? null,
+                        lng: st.lng ?? st.lon ?? meta.lon ?? null
                     };
                 });
             }
@@ -1062,7 +1080,7 @@ const Pluviometros = ({ hideHeader = false }) => {
                                                         />
                                                     </div>
                                                 </th>
-                                                <th className="p-3 w-40">Data (Horário UTC)</th>
+                                                <th className="p-3 w-40">Última Leitura</th>
                                                 <th className="p-3 w-20 text-center">Último</th>
                                                 <th className="p-3 w-16 text-center bg-blue-50/20 dark:bg-blue-950/10">1</th>
                                                 <th className="p-3 w-16 text-center bg-blue-50/20 dark:bg-blue-950/10">6</th>

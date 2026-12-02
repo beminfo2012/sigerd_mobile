@@ -19,7 +19,7 @@ import HeatmapLayer from '../../components/HeatmapLayer'
 import OrthofotsLayer from '../../components/OrthofotsLayer'
 import { BILinkFooter } from '../../components/dashboard/BILinkFooter'
 import { APP_VERSION } from '../../version'
-import { getActiveTenantSync, DEFAULT_TENANT_ID } from '../../services/tenantService'
+import { getActiveTenantSync, DEFAULT_TENANT_ID, resolveTenantCenter } from '../../services/tenantService'
 import { useTenant } from '../../contexts/TenantContext'
 
 
@@ -3143,11 +3143,7 @@ const Dashboard = () => {
     const [activeContingencyPlan, setActiveContingencyPlan] = useState(null)
 
     const { tenant } = useTenant()
-    const tenantCenter = useMemo(() => {
-        const lat = Number(tenant?.latitude_padrao ?? -20.0246)
-        const lng = Number(tenant?.longitude_padrao ?? -40.7464)
-        return [Number.isFinite(lat) ? lat : -20.0246, Number.isFinite(lng) ? lng : -40.7464]
-    }, [tenant?.latitude_padrao, tenant?.longitude_padrao])
+    const tenantCenter = useMemo(() => resolveTenantCenter(tenant), [tenant])
 
     // Responsive Switch Logic
     useEffect(() => {
@@ -3187,9 +3183,10 @@ const Dashboard = () => {
                 uf: activeTenantPluv?.uf || 'ES',
                 municipio: activeTenantPluv?.nome_curto || activeTenantPluv?.nome || 'Santa Maria de Jetibá',
             })
-            if (activeTenantPluv?.latitude_padrao != null && activeTenantPluv?.longitude_padrao != null) {
-                pluvQuery.set('lat', String(activeTenantPluv.latitude_padrao))
-                pluvQuery.set('lng', String(activeTenantPluv.longitude_padrao))
+            const [pluvLat, pluvLng] = resolveTenantCenter(activeTenantPluv)
+            if (Number.isFinite(pluvLat) && Number.isFinite(pluvLng)) {
+                pluvQuery.set('lat', String(pluvLat))
+                pluvQuery.set('lng', String(pluvLng))
             }
             if (Array.isArray(activeTenantPluv?.estacoes_ana) && activeTenantPluv.estacoes_ana.length > 0) {
                 pluvQuery.set('ana_stations', JSON.stringify(activeTenantPluv.estacoes_ana))
@@ -3346,10 +3343,7 @@ const Dashboard = () => {
             const fetchClimate = async () => {
                 try {
                     const activeTenantClimate = tenant?.id ? tenant : getActiveTenantSync();
-                    const parsedLat = Number(activeTenantClimate?.latitude_padrao);
-                    const parsedLon = Number(activeTenantClimate?.longitude_padrao);
-                    const lat = Number.isFinite(parsedLat) && parsedLat !== 0 ? parsedLat : -20.0246;
-                    const lon = Number.isFinite(parsedLon) && parsedLon !== 0 ? parsedLon : -40.7464;
+                    const [lat, lon] = resolveTenantCenter(activeTenantClimate);
                     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo`;
                     const r = await fetch(url);
                     if (r.ok) {

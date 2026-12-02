@@ -371,16 +371,20 @@ export default async function handler(request, response) {
 
     // --- COORDINATES MAPPING ---
     const STATION_COORDINATES = {
-        // CEMADEN
+        // CEMADEN — Santa Maria de Jetibá (codestacao e idestacao numéricos do getJson2.php)
         '320455901': { lat: -20.067, lng: -40.840 }, // Alto Rio Possmoser
+        '320455901A': { lat: -20.067, lng: -40.840 },
+        '4284': { lat: -20.067, lng: -40.840 },
         '320455902': { lat: -20.019, lng: -40.760 }, // Vila de Jetibá
+        '320455902A': { lat: -20.019, lng: -40.760 },
+        '4285': { lat: -20.019, lng: -40.760 },
         '320455903': { lat: -20.156, lng: -40.941 }, // São João do Garrafão
+        '320455903A': { lat: -20.156, lng: -40.941 },
+        '6193': { lat: -20.156, lng: -40.941 },
         '320455904': { lat: -20.003, lng: -40.737 }, // São Luis
+        '6194': { lat: -20.003, lng: -40.737 },
         '320455905': { lat: -20.056, lng: -40.689 }, // Baixo São Sebastião
-        '320455902A': { lat: -20.019, lng: -40.760 }, // Fallback Vila de Jetibá
-        '320455901A': { lat: -20.067, lng: -40.840 }, // Fallback Alto Rio Possmoser
-        '320455903A': { lat: -20.156, lng: -40.941 }, // Fallback São Luis / Garrafão
-        '407': { lat: -19.970, lng: -40.690 }, // Example mapping if id matches numeric
+        '6195': { lat: -20.056, lng: -40.689 },
 
         // ANA
         '02040007': { lat: -20.028, lng: -40.744 },

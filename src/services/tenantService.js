@@ -208,6 +208,77 @@ export const fetchIbgeMunicipioGeojson = async (codigoIbge) => {
     return geojson;
 };
 
+/**
+ * Calcula o centroide e a bounding box [minLat, maxLat, minLng, maxLng] de um GeoJSON.
+ */
+export const computeGeojsonBoundsAndCenter = (geojson) => {
+    if (!geojson) return null;
+    let obj = geojson;
+    if (typeof obj === 'string') {
+        try { obj = JSON.parse(obj); } catch { return null; }
+    }
+    let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+    const visitCoords = (coords) => {
+        if (!Array.isArray(coords)) return;
+        if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+            const lng = coords[0];
+            const lat = coords[1];
+            if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+                if (lat < minLat) minLat = lat;
+                if (lat > maxLat) maxLat = lat;
+                if (lng < minLng) minLng = lng;
+                if (lng > maxLng) maxLng = lng;
+            }
+            return;
+        }
+        for (const item of coords) visitCoords(item);
+    };
+    const visitGeom = (g) => {
+        if (!g) return;
+        if (g.type === 'FeatureCollection' && Array.isArray(g.features)) {
+            g.features.forEach(visitGeom);
+        } else if (g.type === 'Feature') {
+            visitGeom(g.geometry);
+        } else if (g.type === 'GeometryCollection' && Array.isArray(g.geometries)) {
+            g.geometries.forEach(visitGeom);
+        } else if (g.coordinates) {
+            visitCoords(g.coordinates);
+        }
+    };
+    visitGeom(obj);
+    if (!Number.isFinite(minLat) || !Number.isFinite(minLng)) return null;
+    return {
+        center: [Number(((minLat + maxLat) / 2).toFixed(6)), Number(((minLng + maxLng) / 2).toFixed(6))],
+        bounds: { minLat, maxLat, minLng, maxLng },
+    };
+};
+
+/**
+ * Resolve o centro [lat, lng] confiável do município ativo:
+ * se houver `limite_municipal_geojson` e a lat/lng cadastrada estiver ausente ou fora dos limites
+ * (ex: erro de digitação caindo no mar), usa automaticamente o centroide oficial do GeoJSON.
+ */
+export const resolveTenantCenter = (tenant) => {
+    const rawLat = Number(tenant?.latitude_padrao);
+    const rawLng = Number(tenant?.longitude_padrao);
+    const hasValidRaw = Number.isFinite(rawLat) && Number.isFinite(rawLng) && Math.abs(rawLat) > 0.01 && Math.abs(rawLng) > 0.01;
+
+    const geoInfo = computeGeojsonBoundsAndCenter(tenant?.limite_municipal_geojson);
+    if (geoInfo) {
+        if (!hasValidRaw) return geoInfo.center;
+        const { minLat, maxLat, minLng, maxLng } = geoInfo.bounds;
+        const pad = 0.15;
+        const inside =
+            rawLat >= minLat - pad &&
+            rawLat <= maxLat + pad &&
+            rawLng >= minLng - pad &&
+            rawLng <= maxLng + pad;
+        return inside ? [rawLat, rawLng] : geoInfo.center;
+    }
+
+    return hasValidRaw ? [rawLat, rawLng] : [-20.0246, -40.7464];
+};
+
 const isTableMissingError = (error) => {
     if (!error) return false;
     const code = String(error.code || '');
