@@ -81,6 +81,15 @@ const RedapSectorPrint = () => {
         isAbsent(comp.situacao_danos_humanos) ||
         Boolean(comp.observacoes_danos_humanos?.trim());
 
+    const ambRegistrosList = Object.values(comp.danos_ambientais_registros || {}).filter(
+        r => r && (r.ocorreu === 'SIM' || r.ocorreu === 'NAO')
+    );
+    const showDanosAmbientaisSection =
+        Boolean(modelCfg.has_danos_ambientais) ||
+        ambRegistrosList.length > 0 ||
+        isAbsent(comp.situacao_danos_ambientais) ||
+        Boolean(comp.observacoes_danos_ambientais?.trim());
+
     // Contador sequencial dinâmico — garante que a numeração NUNCA pule (1, 2, 3...)
     let secNum = 0;
     const nextSec = () => {
@@ -175,6 +184,64 @@ const RedapSectorPrint = () => {
                                     <div className="border border-slate-300 bg-slate-50/70 p-2.5 text-[10px]">
                                         <div className="font-black uppercase text-slate-600 mb-1">Observações — Danos Humanos</div>
                                         <p className="whitespace-pre-line leading-relaxed text-slate-800">{comp.observacoes_danos_humanos}</p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </section>
+                )}
+
+                {/* Danos Ambientais */}
+                {showDanosAmbientaisSection && (
+                    <section>
+                        <h2 className="text-xs font-black uppercase text-[#0B1F3A] border-b border-slate-300 pb-1 mb-2">
+                            {nextSec()}. Danos Ambientais
+                        </h2>
+                        {isAbsent(comp.situacao_danos_ambientais) ? (
+                            <StatusAbsentBox situacao={comp.situacao_danos_ambientais} absentLabel="Não houve ocorrência de danos ambientais" />
+                        ) : (
+                            <div className="space-y-2.5">
+                                {ambRegistrosList.length === 0 ? (
+                                    <p className="text-[11px] italic text-slate-500">Nenhum indicador ambiental informado.</p>
+                                ) : (
+                                    <table className="w-full border-collapse border border-slate-300 text-[10px]">
+                                        <thead>
+                                            <tr className="bg-slate-100">
+                                                <th className="border border-slate-300 p-1.5 text-left">Indicador Ambiental</th>
+                                                <th className="border border-slate-300 p-1.5 text-center w-20">Ocorreu</th>
+                                                <th className="border border-slate-300 p-1.5 text-center w-36">População / Área Atingida</th>
+                                                <th className="border border-slate-300 p-1.5 text-left">Localidade / Detalhamento</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {ambRegistrosList.map((r, i) => {
+                                                let medicao = '—';
+                                                if (r.ocorreu === 'SIM') {
+                                                    if (r.tipo_medicao === 'area' && r.area_atingida) {
+                                                        medicao = `${r.area_atingida} ${r.unidade_area || 'ha'}`;
+                                                    } else if (r.tipo_medicao === 'percentual' && r.percentual_populacao) {
+                                                        medicao = `${r.percentual_populacao}% da população`;
+                                                    }
+                                                }
+                                                return (
+                                                    <tr key={i}>
+                                                        <td className="border border-slate-300 p-1.5 font-bold">{r.label || r.key}</td>
+                                                        <td className="border border-slate-300 p-1.5 text-center font-bold">
+                                                            {r.ocorreu === 'SIM' ? 'Sim' : 'Não'}
+                                                        </td>
+                                                        <td className="border border-slate-300 p-1.5 text-center font-bold">{medicao}</td>
+                                                        <td className="border border-slate-300 p-1.5">{r.observacao || '—'}</td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                )}
+
+                                {comp.observacoes_danos_ambientais && comp.observacoes_danos_ambientais.trim() && (
+                                    <div className="border border-slate-300 bg-slate-50/70 p-2.5 text-[10px]">
+                                        <div className="font-black uppercase text-slate-600 mb-1">Observações — Danos Ambientais</div>
+                                        <p className="whitespace-pre-line leading-relaxed text-slate-800">{comp.observacoes_danos_ambientais}</p>
                                     </div>
                                 )}
                             </div>

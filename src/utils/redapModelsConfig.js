@@ -332,6 +332,95 @@ export const getModelForSecretaria = (secretariaKey, customModels = []) => {
 
 export const MIN_PHOTO_CAPTION_VALID_CHARS = 20;
 
+export const DEFAULT_DANOS_AMBIENTAIS_ITEMS = [
+    {
+        key: 'poluicao_agua',
+        label: 'Poluição / Contaminação da Água',
+        tipo_medicao: 'percentual',
+        unidade: '%',
+        obrigatorio: true,
+        help: 'Em caso positivo, informar o percentual estimado da população atingida.',
+    },
+    {
+        key: 'poluicao_ar',
+        label: 'Poluição / Contaminação do Ar',
+        tipo_medicao: 'percentual',
+        unidade: '%',
+        obrigatorio: false,
+        help: 'Em caso positivo, informar o percentual estimado da população atingida.',
+    },
+    {
+        key: 'poluicao_solo',
+        label: 'Poluição / Contaminação do Solo',
+        tipo_medicao: 'percentual',
+        unidade: '%',
+        obrigatorio: true,
+        help: 'Em caso positivo, informar o percentual estimado da população atingida.',
+    },
+    {
+        key: 'exaurimento_hidrico',
+        label: 'Diminuição ou Exaurimento Hídrico',
+        tipo_medicao: 'percentual',
+        unidade: '%',
+        obrigatorio: false,
+        help: 'Em caso positivo, informar o percentual estimado da população atingida.',
+    },
+    {
+        key: 'incendio_app_apa',
+        label: 'Incêndio em Parques, APAs ou APPs',
+        tipo_medicao: 'area',
+        unidade: 'ha',
+        obrigatorio: true,
+        help: 'Em caso positivo, informar a área aproximada atingida (hectares / km²).',
+    },
+];
+
+/**
+ * Normaliza um item de prejuízo econômico configurado no modelo (compatível com strings legadas).
+ */
+export const normalizePrejuizoConfigItem = (item) => {
+    if (typeof item === 'string') {
+        return {
+            nome: item.trim(),
+            obrigatorio: false,
+            pre_lancado: false,
+            campos_obrigatorios: {
+                valor: true,
+                descricao: false,
+                localidade: false,
+            },
+        };
+    }
+    if (!item || typeof item !== 'object') return null;
+    const nome = String(item.nome || item.servico || '').trim();
+    if (!nome) return null;
+    return {
+        nome,
+        obrigatorio: Boolean(item.obrigatorio),
+        pre_lancado: item.pre_lancado !== false,
+        campos_obrigatorios: {
+            valor: item.campos_obrigatorios?.valor !== false,
+            descricao: Boolean(item.campos_obrigatorios?.descricao),
+            localidade: Boolean(item.campos_obrigatorios?.localidade),
+        },
+    };
+};
+
+export const normalizePrejuizoConfigList = (list = []) => {
+    if (!Array.isArray(list)) return [];
+    return list.map(normalizePrejuizoConfigItem).filter(Boolean);
+};
+
+export const getPrejuizoPrevistoKey = (tipo, nome) => {
+    const clean = String(nome || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '');
+    return `${String(tipo || 'PUBLICO').toUpperCase()}__${clean}`;
+};
+
 /**
  * Conta apenas letras (incluindo acentuadas) e números na legenda da foto,
  * desconsiderando espaços, pontos, vírgulas, traços e quaisquer caracteres especiais.
@@ -354,6 +443,11 @@ export const hasReportDanosOrPrejuizos = ({ report, danos = [], prejuizos = [] }
         !isAbsent(comp.situacao_danos_humanos) &&
         danos.some(d => d.secao === 'DANOS_HUMANOS' && Number(d.quantidade) > 0);
 
+    const ambRegistros = comp.danos_ambientais_registros || {};
+    const hasDanosAmbientais =
+        !isAbsent(comp.situacao_danos_ambientais) &&
+        Object.values(ambRegistros).some(r => r && r.ocorreu === 'SIM');
+
     const hasDanosInfra =
         !isAbsent(comp.situacao_danos_infraestrutura) &&
         danos.some(d => d.secao !== 'DANOS_HUMANOS');
@@ -366,7 +460,7 @@ export const hasReportDanosOrPrejuizos = ({ report, danos = [], prejuizos = [] }
         !isAbsent(comp.situacao_prejuizos_privados) &&
         prejuizos.some(p => p.tipo_prejuizo === 'PRIVADO');
 
-    return hasDanosHumanos || hasDanosInfra || hasPrejPub || hasPrejPriv;
+    return hasDanosHumanos || hasDanosAmbientais || hasDanosInfra || hasPrejPub || hasPrejPriv;
 };
 
 /**
@@ -398,6 +492,23 @@ export const calculateReportProgress = ({
         checks.push(hasHum);
     }
 
+    // 2b. Danos Ambientais (se o modelo possuir)
+    if (modelConfig.has_danos_ambientais) {
+        const sitAmb = comp.situacao_danos_ambientais;
+        const ambItems = modelConfig.danos_ambientais_items?.length > 0
+            ? modelConfig.danos_ambientais_items
+            : DEFAULT_DANOS_AMBIENTAIS_ITEMS;
+        const ambRegs = comp.danos_ambientais_registros || {};
+        const reqAmb = ambItems.filter(i => i.obrigatorio);
+        const hasAmb =
+            sitAmb === SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA ||
+            sitAmb === SITUACAO_INFORMACAO.NAO_SE_APLICA ||
+            (reqAmb.length > 0
+                ? reqAmb.every(i => ambRegs[i.key]?.ocorreu === 'SIM' || ambRegs[i.key]?.ocorreu === 'NAO')
+                : Object.values(ambRegs).some(r => r?.ocorreu === 'SIM' || r?.ocorreu === 'NAO'));
+        checks.push(hasAmb);
+    }
+
     // 3. Danos à Infraestrutura
     const sitInfra = comp.situacao_danos_infraestrutura;
     const hasInfra =
@@ -409,16 +520,38 @@ export const calculateReportProgress = ({
     // 4. Prejuízos Econômicos (Públicos e Privados)
     const prejPublicos = prejuizos.filter(p => (p.tipo_prejuizo || 'PUBLICO') === 'PUBLICO');
     const prejPrivados = prejuizos.filter(p => p.tipo_prejuizo === 'PRIVADO');
+    const prevStatus = comp.prejuizos_previstos_status || {};
+    const cfgPubPrevistos = normalizePrejuizoConfigList(modelConfig.prejuizos_servicos).filter(i => i.pre_lancado || i.obrigatorio);
+    const cfgPrivPrevistos = normalizePrejuizoConfigList(modelConfig.prejuizos_privados_servicos).filter(i => i.pre_lancado || i.obrigatorio);
+
+    const checkPrevistosComplete = (cfgList, tipo, activeList) => {
+        const obrigatorios = cfgList.filter(i => i.obrigatorio);
+        if (obrigatorios.length > 0) {
+            return obrigatorios.every(item => {
+                const k = getPrejuizoPrevistoKey(tipo, item.nome);
+                const st = prevStatus[k];
+                const rec = activeList.find(p => (p.servico || '').trim().toLowerCase() === item.nome.toLowerCase());
+                return st === 'NAO_HOUVE' || Boolean(rec);
+            });
+        }
+        const anyNaoHouve = cfgList.some(item => prevStatus[getPrejuizoPrevistoKey(tipo, item.nome)] === 'NAO_HOUVE');
+        return activeList.length > 0 || anyNaoHouve;
+    };
+
     const sitPrej = comp.situacao_prejuizos;
     const hasPrejPub =
         sitPrej === SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA ||
         sitPrej === SITUACAO_INFORMACAO.NAO_SE_APLICA ||
-        prejPublicos.length > 0;
+        (cfgPubPrevistos.length > 0
+            ? checkPrevistosComplete(cfgPubPrevistos, 'PUBLICO', prejPublicos)
+            : prejPublicos.length > 0);
     const sitPrejPriv = comp.situacao_prejuizos_privados;
     const hasPrejPriv =
         sitPrejPriv === SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA ||
         sitPrejPriv === SITUACAO_INFORMACAO.NAO_SE_APLICA ||
-        prejPrivados.length > 0;
+        (cfgPrivPrevistos.length > 0
+            ? checkPrevistosComplete(cfgPrivPrevistos, 'PRIVADO', prejPrivados)
+            : prejPrivados.length > 0);
     checks.push(hasPrejPub);
     checks.push(hasPrejPriv);
 
@@ -484,6 +617,45 @@ export const validateReportForSubmission = ({
         }
     }
 
+    // Validação de Danos Ambientais (se habilitado no modelo)
+    if (modelConfig.has_danos_ambientais) {
+        const sitAmb = comp.situacao_danos_ambientais;
+        if (
+            sitAmb !== SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA &&
+            sitAmb !== SITUACAO_INFORMACAO.NAO_SE_APLICA
+        ) {
+            const ambItems = modelConfig.danos_ambientais_items?.length > 0
+                ? modelConfig.danos_ambientais_items
+                : DEFAULT_DANOS_AMBIENTAIS_ITEMS;
+            const ambRegs = comp.danos_ambientais_registros || {};
+            const anyAnswered = ambItems.some(i => ambRegs[i.key]?.ocorreu === 'SIM' || ambRegs[i.key]?.ocorreu === 'NAO');
+
+            if (!anyAnswered) {
+                errors.push('Preencha os Danos Ambientais ou marque explicitamente "Não houve ocorrência" / "Não se aplica".');
+            } else {
+                ambItems.forEach(item => {
+                    const reg = ambRegs[item.key];
+                    if (item.obrigatorio && reg?.ocorreu !== 'SIM' && reg?.ocorreu !== 'NAO') {
+                        errors.push(`Danos Ambientais: responda Sim ou Não para "${item.label}".`);
+                    }
+                    if (reg?.ocorreu === 'SIM') {
+                        if (item.tipo_medicao === 'percentual') {
+                            const pct = reg.percentual_populacao;
+                            if (pct === '' || pct === null || pct === undefined || isNaN(Number(pct)) || Number(pct) <= 0 || Number(pct) > 100) {
+                                errors.push(`Danos Ambientais ("${item.label}"): informe o percentual da população atingida (entre 1% e 100%).`);
+                            }
+                        } else if (item.tipo_medicao === 'area') {
+                            const area = reg.area_atingida;
+                            if (area === '' || area === null || area === undefined || isNaN(Number(area)) || Number(area) <= 0) {
+                                errors.push(`Danos Ambientais ("${item.label}"): informe a área atingida.`);
+                            }
+                        }
+                    }
+                });
+            }
+        }
+    }
+
     const sitInfra = comp.situacao_danos_infraestrutura;
     if (
         sitInfra !== SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA &&
@@ -495,24 +667,63 @@ export const validateReportForSubmission = ({
 
     const prejPublicos = prejuizos.filter(p => (p.tipo_prejuizo || 'PUBLICO') === 'PUBLICO');
     const prejPrivados = prejuizos.filter(p => p.tipo_prejuizo === 'PRIVADO');
+    const prevStatus = comp.prejuizos_previstos_status || {};
 
-    const sitPrej = comp.situacao_prejuizos;
-    if (
-        sitPrej !== SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA &&
-        sitPrej !== SITUACAO_INFORMACAO.NAO_SE_APLICA &&
-        prejPublicos.length === 0
-    ) {
-        errors.push('Registre ao menos um Prejuízo Econômico Público ou marque "Não houve ocorrência" / "Não se aplica".');
-    }
+    const validatePrejuizoGroup = ({ tipo, labelGrupo, situacao, activeList, configList }) => {
+        if (
+            situacao === SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA ||
+            situacao === SITUACAO_INFORMACAO.NAO_SE_APLICA
+        ) {
+            return;
+        }
+        const previstos = normalizePrejuizoConfigList(configList).filter(i => i.pre_lancado || i.obrigatorio);
+        let anyPrevistoResponded = false;
 
-    const sitPrejPriv = comp.situacao_prejuizos_privados;
-    if (
-        sitPrejPriv !== SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA &&
-        sitPrejPriv !== SITUACAO_INFORMACAO.NAO_SE_APLICA &&
-        prejPrivados.length === 0
-    ) {
-        errors.push('Registre ao menos um Prejuízo Econômico Privado ou marque "Não houve ocorrência" / "Não se aplica".');
-    }
+        previstos.forEach(item => {
+            const k = getPrejuizoPrevistoKey(tipo, item.nome);
+            const st = prevStatus[k];
+            const rec = activeList.find(p => (p.servico || '').trim().toLowerCase() === item.nome.toLowerCase());
+            if (st === 'NAO_HOUVE') {
+                anyPrevistoResponded = true;
+                return;
+            }
+            if (rec || st === 'HOUVE') {
+                anyPrevistoResponded = true;
+                const reqFields = item.campos_obrigatorios || {};
+                if (reqFields.valor && (!rec || rec.valor_estimado === '' || rec.valor_estimado === null || rec.valor_estimado === undefined || Number(rec.valor_estimado) <= 0)) {
+                    errors.push(`${labelGrupo} ("${item.nome}"): informe o Valor Estimado (R$).`);
+                }
+                if (reqFields.descricao && (!rec || !String(rec.descricao || '').trim())) {
+                    errors.push(`${labelGrupo} ("${item.nome}"): informe a Descrição / Impacto.`);
+                }
+                if (reqFields.localidade && (!rec || !String(rec.localidade || '').trim())) {
+                    errors.push(`${labelGrupo} ("${item.nome}"): informe a Localidade afetada.`);
+                }
+            } else if (item.obrigatorio) {
+                errors.push(`${labelGrupo} obrigatório pendente: "${item.nome}" — marque "Não houve prejuízo" ou "Houve prejuízo" e preencha os campos.`);
+            }
+        });
+
+        if (activeList.length === 0 && !anyPrevistoResponded) {
+            errors.push(`Registre ao menos um ${labelGrupo} ou marque "Não houve ocorrência" / "Não se aplica".`);
+        }
+    };
+
+    validatePrejuizoGroup({
+        tipo: 'PUBLICO',
+        labelGrupo: 'Prejuízo Econômico Público',
+        situacao: comp.situacao_prejuizos,
+        activeList: prejPublicos,
+        configList: modelConfig.prejuizos_servicos,
+    });
+
+    validatePrejuizoGroup({
+        tipo: 'PRIVADO',
+        labelGrupo: 'Prejuízo Econômico Privado',
+        situacao: comp.situacao_prejuizos_privados,
+        activeList: prejPrivados,
+        configList: modelConfig.prejuizos_privados_servicos,
+    });
 
     const sitAtu = comp.situacao_atuacao;
     const acoesAtu = comp.acoes_atuacao || [];

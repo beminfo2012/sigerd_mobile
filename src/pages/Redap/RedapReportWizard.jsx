@@ -11,9 +11,12 @@ import {
     REDAP_REPORT_STATUS,
     SITUACAO_INFORMACAO,
     PREJUIZOS_PRIVADOS_SUGESTOES,
+    DEFAULT_DANOS_AMBIENTAIS_ITEMS,
     MIN_PHOTO_CAPTION_VALID_CHARS,
     countValidCaptionChars,
     hasReportDanosOrPrejuizos,
+    normalizePrejuizoConfigList,
+    getPrejuizoPrevistoKey,
     getModelForSecretaria,
     calculateReportProgress,
     validateReportForSubmission,
@@ -171,6 +174,90 @@ const RedapReportWizard = () => {
         }));
     };
 
+    // Helpers de Danos Ambientais (Sim/Não + % população atingida ou área atingida)
+    const updateAmbientalReg = (itemCfg, patch) => {
+        if (isReadOnly) return;
+        markDirty();
+        setReport(prev => {
+            const curComp = prev.dados_complementares || {};
+            const curRegs = curComp.danos_ambientais_registros || {};
+            const existing = curRegs[itemCfg.key] || {
+                key: itemCfg.key,
+                label: itemCfg.label,
+                tipo_medicao: itemCfg.tipo_medicao || 'percentual',
+                unidade_area: itemCfg.unidade || 'ha',
+            };
+            const nextReg = {
+                ...existing,
+                label: itemCfg.label,
+                tipo_medicao: itemCfg.tipo_medicao || existing.tipo_medicao || 'percentual',
+                ...patch,
+            };
+            return {
+                ...prev,
+                dados_complementares: {
+                    ...curComp,
+                    situacao_danos_ambientais: SITUACAO_INFORMACAO.INFORMADO,
+                    danos_ambientais_registros: {
+                        ...curRegs,
+                        [itemCfg.key]: nextReg,
+                    },
+                },
+            };
+        });
+    };
+
+    // Helper para itens pré-lançados de Prejuízos Públicos / Privados ("Não houve" vs "Houve prejuízo")
+    const setPrejuizoPrevistoStatus = (tipo, itemCfg, status) => {
+        if (isReadOnly) return;
+        markDirty();
+        const k = getPrejuizoPrevistoKey(tipo, itemCfg.nome);
+        const targetLower = itemCfg.nome.trim().toLowerCase();
+
+        setReport(prev => {
+            const curComp = prev.dados_complementares || {};
+            const curPrev = curComp.prejuizos_previstos_status || {};
+            return {
+                ...prev,
+                dados_complementares: {
+                    ...curComp,
+                    [tipo === 'PRIVADO' ? 'situacao_prejuizos_privados' : 'situacao_prejuizos']: SITUACAO_INFORMACAO.INFORMADO,
+                    prejuizos_previstos_status: {
+                        ...curPrev,
+                        [k]: status,
+                    },
+                },
+            };
+        });
+
+        if (status === 'NAO_HOUVE') {
+            setPrejuizos(prev =>
+                prev.filter(
+                    p => !((p.tipo_prejuizo || 'PUBLICO') === tipo && (p.servico || '').trim().toLowerCase() === targetLower)
+                )
+            );
+        } else if (status === 'HOUVE') {
+            setPrejuizos(prev => {
+                const exists = prev.some(
+                    p => (p.tipo_prejuizo || 'PUBLICO') === tipo && (p.servico || '').trim().toLowerCase() === targetLower
+                );
+                if (exists) return prev;
+                return [
+                    ...prev,
+                    {
+                        id: crypto.randomUUID(),
+                        tipo_prejuizo: tipo,
+                        servico: itemCfg.nome,
+                        valor_estimado: '',
+                        localidade: '',
+                        descricao: '',
+                        situacao_informacao: SITUACAO_INFORMACAO.INFORMADO,
+                    },
+                ];
+            });
+        }
+    };
+
     // Helpers de Danos Humanos (distingue null/vazio de 0!)
     const getHumanoValue = (itemKey) => {
         const found = danos.find(d => d.secao === 'DANOS_HUMANOS' && d.categoria === itemKey);
@@ -240,12 +327,15 @@ const RedapReportWizard = () => {
         } else {
             updateComp('situacao_prejuizos', SITUACAO_INFORMACAO.INFORMADO);
         }
+        const normalizedPub = normalizePrejuizoConfigList(modelCfg.prejuizos_servicos || []);
+        const normalizedPriv = normalizePrejuizoConfigList(modelCfg.prejuizos_privados_servicos || []);
+        const defaultServ = servicoDefault || (tipo === 'PRIVADO' ? (normalizedPriv[0]?.nome || '') : (normalizedPub[0]?.nome || ''));
         setPrejuizos(prev => [
             ...prev,
             {
                 id: crypto.randomUUID(),
                 tipo_prejuizo: tipo,
-                servico: servicoDefault || (tipo === 'PRIVADO' ? '' : (modelCfg.prejuizos_servicos?.[0] || '')),
+                servico: defaultServ,
                 valor_estimado: '',
                 localidade: '',
                 descricao: '',
@@ -420,6 +510,20 @@ const RedapReportWizard = () => {
     const prejuizosPrivados = prejuizos.filter(p => p.tipo_prejuizo === 'PRIVADO');
     const openPendencias = pendencias.filter(p => p.situacao === 'ABERTA');
     const comp = report.dados_complementares || {};
+
+    const pubConfigList = normalizePrejuizoConfigList(modelCfg.prejuizos_servicos || []);
+    const privConfigList = normalizePrejuizoConfigList(modelCfg.prejuizos_privados_servicos || []);
+    const pubPrevistos = pubConfigList.filter(i => i.pre_lancado || i.obrigatorio);
+    const privPrevistos = privConfigList.filter(i => i.pre_lancado || i.obrigatorio);
+    const pubPrevNames = new Set(pubPrevistos.map(i => i.nome.trim().toLowerCase()));
+    const privPrevNames = new Set(privPrevistos.map(i => i.nome.trim().toLowerCase()));
+    const prejuizosPublicosExtras = prejuizosPublicos.filter(p => !pubPrevNames.has((p.servico || '').trim().toLowerCase()));
+    const prejuizosPrivadosExtras = prejuizosPrivados.filter(p => !privPrevNames.has((p.servico || '').trim().toLowerCase()));
+    const prevStatusMap = comp.prejuizos_previstos_status || {};
+    const ambItemsConfig = (modelCfg.danos_ambientais_items && modelCfg.danos_ambientais_items.length > 0)
+        ? modelCfg.danos_ambientais_items
+        : DEFAULT_DANOS_AMBIENTAIS_ITEMS;
+    const ambRegs = comp.danos_ambientais_registros || {};
 
     return (
         <div className="space-y-6 pb-16">
@@ -670,6 +774,200 @@ const RedapReportWizard = () => {
                             </div>
                         )}
 
+                        {/* Danos Ambientais (se habilitado no modelo) */}
+                        {modelCfg.has_danos_ambientais && (
+                            <div className="space-y-4 pb-6 border-b border-slate-100 dark:border-slate-800">
+                                <div className="flex items-center justify-between flex-wrap gap-2">
+                                    <h2 className="text-base font-black uppercase tracking-tight text-emerald-800 dark:text-emerald-300">
+                                        Danos Ambientais
+                                    </h2>
+                                    {!isReadOnly && (
+                                        <div className="flex gap-2 flex-wrap">
+                                            {[
+                                                { k: SITUACAO_INFORMACAO.INFORMADO, l: 'Informar ocorrências' },
+                                                { k: SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA, l: 'Não houve ocorrência' },
+                                                { k: SITUACAO_INFORMACAO.NAO_SE_APLICA, l: 'Não se aplica' },
+                                            ].map(opt => (
+                                                <button
+                                                    key={opt.k}
+                                                    type="button"
+                                                    onClick={() => updateComp('situacao_danos_ambientais', opt.k)}
+                                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border ${
+                                                        (comp.situacao_danos_ambientais || SITUACAO_INFORMACAO.INFORMADO) === opt.k
+                                                            ? 'bg-emerald-600 text-white border-emerald-600'
+                                                            : 'bg-slate-50 dark:bg-slate-800 text-slate-600 border-slate-200 dark:border-slate-700'
+                                                    }`}
+                                                >
+                                                    {opt.l}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {comp.situacao_danos_ambientais === SITUACAO_INFORMACAO.NAO_HOUVE_OCORRENCIA ||
+                                comp.situacao_danos_ambientais === SITUACAO_INFORMACAO.NAO_SE_APLICA ? (
+                                    <div className="p-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-500 text-center">
+                                        {comp.situacao_danos_ambientais === SITUACAO_INFORMACAO.NAO_SE_APLICA
+                                            ? 'Marcado explicitamente como "Não se aplica".'
+                                            : 'Marcado explicitamente como "Não houve ocorrência de danos ambientais".'}
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {ambItemsConfig.map(item => {
+                                            const reg = ambRegs[item.key] || {};
+                                            const isSim = reg.ocorreu === 'SIM';
+                                            const isNao = reg.ocorreu === 'NAO';
+                                            return (
+                                                <div
+                                                    key={item.key}
+                                                    className={`p-4 rounded-2xl border transition-all space-y-3 ${
+                                                        isSim
+                                                            ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800'
+                                                            : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
+                                                    }`}
+                                                >
+                                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                        <div>
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                <span className="text-xs font-black text-slate-800 dark:text-slate-100">
+                                                                    {item.label}
+                                                                </span>
+                                                                {item.obrigatorio && (
+                                                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black uppercase">
+                                                                        Obrigatório
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {item.help && (
+                                                                <p className="text-[10px] text-slate-400 mt-0.5">{item.help}</p>
+                                                            )}
+                                                        </div>
+
+                                                        <div className="flex items-center gap-2 shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                disabled={isReadOnly}
+                                                                onClick={() => updateAmbientalReg(item, { ocorreu: 'NAO', percentual_populacao: '', area_atingida: '' })}
+                                                                className={`px-3.5 py-1.5 rounded-xl text-xs font-black border transition-all ${
+                                                                    isNao
+                                                                        ? 'bg-slate-700 text-white border-slate-700'
+                                                                        : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                                                                }`}
+                                                            >
+                                                                Não
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={isReadOnly}
+                                                                onClick={() => updateAmbientalReg(item, { ocorreu: 'SIM' })}
+                                                                className={`px-3.5 py-1.5 rounded-xl text-xs font-black border transition-all ${
+                                                                    isSim
+                                                                        ? 'bg-emerald-600 text-white border-emerald-600'
+                                                                        : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200 dark:border-slate-700 hover:bg-emerald-50'
+                                                                }`}
+                                                            >
+                                                                Sim
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    {isSim && (
+                                                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t border-emerald-200/70 dark:border-emerald-900/50">
+                                                            {item.tipo_medicao === 'percentual' && (
+                                                                <div className="sm:col-span-4">
+                                                                    <label className="block text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 mb-1">
+                                                                        % da População Atingida *
+                                                                    </label>
+                                                                    <div className="relative">
+                                                                        <input
+                                                                            type="number"
+                                                                            min="0"
+                                                                            max="100"
+                                                                            step="0.1"
+                                                                            disabled={isReadOnly}
+                                                                            placeholder="Ex: 15"
+                                                                            value={reg.percentual_populacao ?? ''}
+                                                                            onChange={(e) => updateAmbientalReg(item, { percentual_populacao: e.target.value })}
+                                                                            className="w-full px-3 py-2 pr-8 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 text-xs font-black outline-none"
+                                                                        />
+                                                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-black text-slate-400">%</span>
+                                                                    </div>
+                                                                </div>
+                                                            )}
+
+                                                            {item.tipo_medicao === 'area' && (
+                                                                <>
+                                                                    <div className="sm:col-span-3">
+                                                                        <label className="block text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 mb-1">
+                                                                            Área Atingida *
+                                                                        </label>
+                                                                        <input
+                                                                            type="number"
+                                                                            min="0"
+                                                                            step="0.01"
+                                                                            disabled={isReadOnly}
+                                                                            placeholder="Ex: 12.5"
+                                                                            value={reg.area_atingida ?? ''}
+                                                                            onChange={(e) => updateAmbientalReg(item, { area_atingida: e.target.value })}
+                                                                            className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 text-xs font-black outline-none"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="sm:col-span-2">
+                                                                        <label className="block text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 mb-1">
+                                                                            Unidade
+                                                                        </label>
+                                                                        <select
+                                                                            disabled={isReadOnly}
+                                                                            value={reg.unidade_area || item.unidade || 'ha'}
+                                                                            onChange={(e) => updateAmbientalReg(item, { unidade_area: e.target.value })}
+                                                                            className="w-full px-2.5 py-2 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 text-xs font-bold outline-none"
+                                                                        >
+                                                                            <option value="ha">Hectares (ha)</option>
+                                                                            <option value="km²">km²</option>
+                                                                            <option value="m²">m²</option>
+                                                                        </select>
+                                                                    </div>
+                                                                </>
+                                                            )}
+
+                                                            <div className={item.tipo_medicao === 'area' ? 'sm:col-span-7' : item.tipo_medicao === 'percentual' ? 'sm:col-span-8' : 'sm:col-span-12'}>
+                                                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+                                                                    Localidade / Detalhamento do Impacto Ambiental
+                                                                </label>
+                                                                <input
+                                                                    type="text"
+                                                                    disabled={isReadOnly}
+                                                                    value={reg.observacao || ''}
+                                                                    onChange={(e) => updateAmbientalReg(item, { observacao: e.target.value })}
+                                                                    placeholder="Descreva o manancial, bacia, área protegida ou extensão afetada..."
+                                                                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium outline-none"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+
+                                        <div>
+                                            <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+                                                Observações — Danos Ambientais (Opcional)
+                                            </label>
+                                            <textarea
+                                                rows={3}
+                                                disabled={isReadOnly}
+                                                value={comp.observacoes_danos_ambientais || ''}
+                                                onChange={(e) => updateComp('observacoes_danos_ambientais', e.target.value)}
+                                                placeholder="Informe observações complementares sobre os danos ambientais registrados..."
+                                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium outline-none"
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         {/* Danos à Infraestrutura / Instalações */}
                         <div className="space-y-4">
                             <div className="flex items-center justify-between flex-wrap gap-2">
@@ -866,20 +1164,132 @@ const RedapReportWizard = () => {
                                 </div>
                             ) : (
                                 <div className="space-y-3">
+                                    {/* Itens Pré-lançados no Modelo (Públicos) */}
+                                    {pubPrevistos.length > 0 && (
+                                        <div className="space-y-2.5">
+                                            <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-300 block">
+                                                Serviços / Prejuízos Públicos Previstos para esta Secretaria
+                                            </span>
+                                            {pubPrevistos.map((itemCfg, idx) => {
+                                                const prevKey = getPrejuizoPrevistoKey('PUBLICO', itemCfg.nome);
+                                                const rec = prejuizosPublicos.find(
+                                                    p => (p.servico || '').trim().toLowerCase() === itemCfg.nome.trim().toLowerCase()
+                                                );
+                                                const status = rec ? 'HOUVE' : (prevStatusMap[prevKey] || null);
+                                                const reqFields = itemCfg.campos_obrigatorios || {};
+                                                return (
+                                                    <div
+                                                        key={idx}
+                                                        className={`p-4 rounded-2xl border space-y-3 transition-all ${
+                                                            status === 'HOUVE'
+                                                                ? 'bg-blue-50/50 dark:bg-blue-950/20 border-blue-300 dark:border-blue-800'
+                                                                : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
+                                                        }`}
+                                                    >
+                                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                <span className="text-xs font-black text-slate-800 dark:text-slate-100">
+                                                                    {itemCfg.nome}
+                                                                </span>
+                                                                {itemCfg.obrigatorio && (
+                                                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black uppercase">
+                                                                        Obrigatório
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <div className="flex items-center gap-2 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isReadOnly}
+                                                                    onClick={() => setPrejuizoPrevistoStatus('PUBLICO', itemCfg, 'NAO_HOUVE')}
+                                                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black border transition-all ${
+                                                                        status === 'NAO_HOUVE'
+                                                                            ? 'bg-slate-700 text-white border-slate-700'
+                                                                            : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                                                                    }`}
+                                                                >
+                                                                    Não houve prejuízo
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isReadOnly}
+                                                                    onClick={() => setPrejuizoPrevistoStatus('PUBLICO', itemCfg, 'HOUVE')}
+                                                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black border transition-all ${
+                                                                        status === 'HOUVE'
+                                                                            ? 'bg-blue-600 text-white border-blue-600'
+                                                                            : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200 dark:border-slate-700 hover:bg-blue-50'
+                                                                    }`}
+                                                                >
+                                                                    Houve prejuízo
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        {status === 'HOUVE' && rec && (
+                                                            <div className="space-y-3 pt-2 border-t border-blue-200/70 dark:border-blue-900/50">
+                                                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                                                                    <div className="sm:col-span-5">
+                                                                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                                                                            Valor Estimado (R$) {reqFields.valor ? '*' : '(Opcional)'}
+                                                                        </label>
+                                                                        <CurrencyInput
+                                                                            disabled={isReadOnly}
+                                                                            placeholder="R$ 0,00"
+                                                                            value={rec.valor_estimado ?? ''}
+                                                                            onChange={(val) => updatePrejuizo(rec.id, 'valor_estimado', val)}
+                                                                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-black text-right outline-none"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="sm:col-span-7">
+                                                                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                                                                            Localidade {reqFields.localidade ? '*' : '(Opcional)'}
+                                                                        </label>
+                                                                        <input
+                                                                            type="text"
+                                                                            list="redap-bairros-list-prej"
+                                                                            disabled={isReadOnly}
+                                                                            value={rec.localidade || ''}
+                                                                            onChange={(e) => updatePrejuizo(rec.id, 'localidade', e.target.value)}
+                                                                            placeholder="Bairro / Região afetada"
+                                                                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                                                                        Descrição / Impacto {reqFields.descricao ? '*' : '(Opcional)'}
+                                                                    </label>
+                                                                    <input
+                                                                        type="text"
+                                                                        disabled={isReadOnly}
+                                                                        value={rec.descricao || ''}
+                                                                        onChange={(e) => updatePrejuizo(rec.id, 'descricao', e.target.value)}
+                                                                        placeholder="Justificativa do valor, período de interrupção ou impacto..."
+                                                                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium outline-none"
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+
                                     {!isReadOnly && (
                                         <button
                                             type="button"
                                             onClick={() => addPrejuizo('PUBLICO')}
                                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider"
                                         >
-                                            <Plus size={14} /> Adicionar prejuízo público
+                                            <Plus size={14} /> {pubPrevistos.length > 0 ? 'Adicionar outro prejuízo público' : 'Adicionar prejuízo público'}
                                         </button>
                                     )}
 
-                                    {prejuizosPublicos.length === 0 ? (
+                                    {prejuizosPublicosExtras.length === 0 && pubPrevistos.length === 0 ? (
                                         <p className="text-xs text-slate-400 italic py-4">Nenhum prejuízo econômico público registrado ainda.</p>
                                     ) : (
-                                        prejuizosPublicos.map(p => (
+                                        prejuizosPublicosExtras.map(p => (
                                             <div key={p.id} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-3">
                                                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                                                     <div className="sm:col-span-6">
@@ -894,7 +1304,7 @@ const RedapReportWizard = () => {
                                                             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
                                                         />
                                                         <datalist id={`serv-${p.id}`}>
-                                                            {(modelCfg.prejuizos_servicos || []).map((s, idx) => <option key={idx} value={s} />)}
+                                                            {pubConfigList.map((s, idx) => <option key={idx} value={s.nome} />)}
                                                         </datalist>
                                                     </div>
                                                     <div className="sm:col-span-3">
@@ -1000,20 +1410,132 @@ const RedapReportWizard = () => {
                                 </div>
                             ) : (
                                 <div className="space-y-3">
+                                    {/* Itens Pré-lançados no Modelo (Privados) */}
+                                    {privPrevistos.length > 0 && (
+                                        <div className="space-y-2.5">
+                                            <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300 block">
+                                                Setores / Prejuízos Privados Previstos para esta Secretaria
+                                            </span>
+                                            {privPrevistos.map((itemCfg, idx) => {
+                                                const prevKey = getPrejuizoPrevistoKey('PRIVADO', itemCfg.nome);
+                                                const rec = prejuizosPrivados.find(
+                                                    p => (p.servico || '').trim().toLowerCase() === itemCfg.nome.trim().toLowerCase()
+                                                );
+                                                const status = rec ? 'HOUVE' : (prevStatusMap[prevKey] || null);
+                                                const reqFields = itemCfg.campos_obrigatorios || {};
+                                                return (
+                                                    <div
+                                                        key={idx}
+                                                        className={`p-4 rounded-2xl border space-y-3 transition-all ${
+                                                            status === 'HOUVE'
+                                                                ? 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-300 dark:border-indigo-800'
+                                                                : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
+                                                        }`}
+                                                    >
+                                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                <span className="text-xs font-black text-slate-800 dark:text-slate-100">
+                                                                    {itemCfg.nome}
+                                                                </span>
+                                                                {itemCfg.obrigatorio && (
+                                                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black uppercase">
+                                                                        Obrigatório
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <div className="flex items-center gap-2 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isReadOnly}
+                                                                    onClick={() => setPrejuizoPrevistoStatus('PRIVADO', itemCfg, 'NAO_HOUVE')}
+                                                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black border transition-all ${
+                                                                        status === 'NAO_HOUVE'
+                                                                            ? 'bg-slate-700 text-white border-slate-700'
+                                                                            : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                                                                    }`}
+                                                                >
+                                                                    Não houve prejuízo
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isReadOnly}
+                                                                    onClick={() => setPrejuizoPrevistoStatus('PRIVADO', itemCfg, 'HOUVE')}
+                                                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black border transition-all ${
+                                                                        status === 'HOUVE'
+                                                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                                                            : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200 dark:border-slate-700 hover:bg-indigo-50'
+                                                                    }`}
+                                                                >
+                                                                    Houve prejuízo
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        {status === 'HOUVE' && rec && (
+                                                            <div className="space-y-3 pt-2 border-t border-indigo-200/70 dark:border-indigo-900/50">
+                                                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                                                                    <div className="sm:col-span-5">
+                                                                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                                                                            Valor Estimado (R$) {reqFields.valor ? '*' : '(Opcional)'}
+                                                                        </label>
+                                                                        <CurrencyInput
+                                                                            disabled={isReadOnly}
+                                                                            placeholder="R$ 0,00"
+                                                                            value={rec.valor_estimado ?? ''}
+                                                                            onChange={(val) => updatePrejuizo(rec.id, 'valor_estimado', val)}
+                                                                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-black text-right outline-none"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="sm:col-span-7">
+                                                                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                                                                            Localidade {reqFields.localidade ? '*' : '(Opcional)'}
+                                                                        </label>
+                                                                        <input
+                                                                            type="text"
+                                                                            list="redap-bairros-list-prej"
+                                                                            disabled={isReadOnly}
+                                                                            value={rec.localidade || ''}
+                                                                            onChange={(e) => updatePrejuizo(rec.id, 'localidade', e.target.value)}
+                                                                            placeholder="Bairro / Região afetada"
+                                                                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                                                                        Descrição / Impacto {reqFields.descricao ? '*' : '(Opcional)'}
+                                                                    </label>
+                                                                    <input
+                                                                        type="text"
+                                                                        disabled={isReadOnly}
+                                                                        value={rec.descricao || ''}
+                                                                        onChange={(e) => updatePrejuizo(rec.id, 'descricao', e.target.value)}
+                                                                        placeholder="Justificativa do valor, perdas produtivas ou comerciais..."
+                                                                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium outline-none"
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+
                                     {!isReadOnly && (
                                         <button
                                             type="button"
                                             onClick={() => addPrejuizo('PRIVADO')}
                                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black uppercase tracking-wider"
                                         >
-                                            <Plus size={14} /> Adicionar prejuízo privado
+                                            <Plus size={14} /> {privPrevistos.length > 0 ? 'Adicionar outro prejuízo privado' : 'Adicionar prejuízo privado'}
                                         </button>
                                     )}
 
-                                    {prejuizosPrivados.length === 0 ? (
+                                    {prejuizosPrivadosExtras.length === 0 && privPrevistos.length === 0 ? (
                                         <p className="text-xs text-slate-400 italic py-4">Nenhum prejuízo econômico privado registrado ainda.</p>
                                     ) : (
-                                        prejuizosPrivados.map(p => (
+                                        prejuizosPrivadosExtras.map(p => (
                                             <div key={p.id} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-3">
                                                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                                                     <div className="sm:col-span-6">
@@ -1028,7 +1550,9 @@ const RedapReportWizard = () => {
                                                             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
                                                         />
                                                         <datalist id={`serv-priv-${p.id}`}>
-                                                            {PREJUIZOS_PRIVADOS_SUGESTOES.map((s, idx) => <option key={idx} value={s} />)}
+                                                            {[...new Set([...privConfigList.map(s => s.nome), ...PREJUIZOS_PRIVADOS_SUGESTOES])].map((s, idx) => (
+                                                                <option key={idx} value={s} />
+                                                            ))}
                                                         </datalist>
                                                     </div>
                                                     <div className="sm:col-span-3">

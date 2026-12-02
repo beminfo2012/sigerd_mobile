@@ -5,7 +5,11 @@ import {
 } from 'lucide-react';
 import { UserContext } from '../../App';
 import * as redapV3 from '../../services/redapV3Service';
-import { SECRETARIA_CATALOG } from '../../utils/redapModelsConfig';
+import {
+    SECRETARIA_CATALOG,
+    DEFAULT_DANOS_AMBIENTAIS_ITEMS,
+    normalizePrejuizoConfigList,
+} from '../../utils/redapModelsConfig';
 import { useToast } from '../../components/ToastNotification';
 
 const slugifySecretariaKey = (name) => {
@@ -33,15 +37,27 @@ const createEmptyModel = ({ secretaria_key, secretaria_nome }) => ({
         model: secretaria_key.replace(/^Redap_/i, '').toLowerCase(),
         version: 1,
         has_danos_humanos: false,
+        has_danos_ambientais: /meio.?ambiente/i.test(secretaria_nome || secretaria_key),
         aviso_tecnico: '',
         danos_humanos_items: [],
+        danos_ambientais_items: /meio.?ambiente/i.test(secretaria_nome || secretaria_key)
+            ? JSON.parse(JSON.stringify(DEFAULT_DANOS_AMBIENTAIS_ITEMS))
+            : [],
         danos_infraestrutura_categorias: [
             {
                 categoria: 'Instalações e Infraestrutura do Setor',
                 items: ['Instalações Públicas', 'Equipamentos e Veículos'],
             },
         ],
-        prejuizos_servicos: ['Serviços Públicos Essenciais do Setor'],
+        prejuizos_servicos: [
+            {
+                nome: 'Serviços Públicos Essenciais do Setor',
+                obrigatorio: false,
+                pre_lancado: true,
+                campos_obrigatorios: { valor: true, descricao: false, localidade: false },
+            },
+        ],
+        prejuizos_privados_servicos: [],
         has_atuacao_orgao: true,
         has_ia_textos: true,
     },
@@ -63,6 +79,7 @@ const RedapModelsPage = () => {
     // Inputs auxiliares para adicionar itens/serviços
     const [newItemByCat, setNewItemByCat] = useState({});
     const [newServico, setNewServico] = useState('');
+    const [newServicoPrivado, setNewServicoPrivado] = useState('');
 
     // Modal Novo Modelo / Secretaria
     const [showNewModal, setShowNewModal] = useState(false);
@@ -103,6 +120,7 @@ const RedapModelsPage = () => {
         setIsDirty(false);
         setNewItemByCat({});
         setNewServico('');
+        setNewServicoPrivado('');
     };
 
     const updateDraft = (updater) => {
@@ -155,6 +173,65 @@ const RedapModelsPage = () => {
         updateCfg('danos_humanos_items', list.filter((_, i) => i !== idx));
     };
 
+    // Danos Ambientais: toggle e indicadores
+    const toggleDanosAmbientais = (checked) => {
+        updateDraft(prev => {
+            const curCfg = prev.configuracao_json || {};
+            const curItems = curCfg.danos_ambientais_items || [];
+            return {
+                ...prev,
+                configuracao_json: {
+                    ...curCfg,
+                    has_danos_ambientais: checked,
+                    danos_ambientais_items: checked && curItems.length === 0
+                        ? JSON.parse(JSON.stringify(DEFAULT_DANOS_AMBIENTAIS_ITEMS))
+                        : curItems,
+                },
+            };
+        });
+    };
+
+    const addAmbientalIndicator = () => {
+        const list = draft?.configuracao_json?.danos_ambientais_items || [];
+        updateCfg('danos_ambientais_items', [
+            ...list,
+            {
+                key: `ambiental_${Date.now()}`,
+                label: '',
+                tipo_medicao: 'percentual',
+                unidade: '%',
+                obrigatorio: true,
+                help: '',
+            },
+        ]);
+    };
+
+    const updateAmbientalIndicator = (idx, field, val) => {
+        const list = draft?.configuracao_json?.danos_ambientais_items || [];
+        const next = list.map((item, i) => {
+            if (i !== idx) return item;
+            const updated = { ...item, [field]: val };
+            if (field === 'tipo_medicao') {
+                updated.unidade = val === 'area' ? 'ha' : val === 'percentual' ? '%' : '';
+            }
+            if (field === 'label' && (!item.key || item.key.startsWith('ambiental_'))) {
+                updated.key = val
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '_')
+                    .replace(/^_|_$/g, '') || item.key;
+            }
+            return updated;
+        });
+        updateCfg('danos_ambientais_items', next);
+    };
+
+    const removeAmbientalIndicator = (idx) => {
+        const list = draft?.configuracao_json?.danos_ambientais_items || [];
+        updateCfg('danos_ambientais_items', list.filter((_, i) => i !== idx));
+    };
+
     // Categorias e Itens de Infraestrutura
     const addCategoria = () => {
         const cats = draft?.configuracao_json?.danos_infraestrutura_categorias || [];
@@ -200,18 +277,40 @@ const RedapModelsPage = () => {
         );
     };
 
-    // Prejuízos Públicos previstos
-    const addServicoPrejuizo = () => {
-        const text = newServico.trim();
+    // Prejuízos Econômicos (Públicos e Privados) com pré-lançamento e obrigatoriedade
+    const addServicoPrejuizo = (fieldKey = 'prejuizos_servicos') => {
+        const isPriv = fieldKey === 'prejuizos_privados_servicos';
+        const text = (isPriv ? newServicoPrivado : newServico).trim();
         if (!text) return;
-        const list = draft?.configuracao_json?.prejuizos_servicos || [];
-        updateCfg('prejuizos_servicos', [...list, text]);
-        setNewServico('');
+        const list = normalizePrejuizoConfigList(draft?.configuracao_json?.[fieldKey] || []);
+        updateCfg(fieldKey, [
+            ...list,
+            {
+                nome: text,
+                obrigatorio: false,
+                pre_lancado: true,
+                campos_obrigatorios: {
+                    valor: true,
+                    descricao: false,
+                    localidade: false,
+                },
+            },
+        ]);
+        if (isPriv) setNewServicoPrivado('');
+        else setNewServico('');
     };
 
-    const removeServicoPrejuizo = (idx) => {
-        const list = draft?.configuracao_json?.prejuizos_servicos || [];
-        updateCfg('prejuizos_servicos', list.filter((_, i) => i !== idx));
+    const updateServicoPrejuizo = (fieldKey, idx, updater) => {
+        const list = normalizePrejuizoConfigList(draft?.configuracao_json?.[fieldKey] || []);
+        updateCfg(
+            fieldKey,
+            list.map((item, i) => (i === idx ? updater(item) : item))
+        );
+    };
+
+    const removeServicoPrejuizo = (fieldKey, idx) => {
+        const list = normalizePrejuizoConfigList(draft?.configuracao_json?.[fieldKey] || []);
+        updateCfg(fieldKey, list.filter((_, i) => i !== idx));
     };
 
     // Salvar (mesma versão ou nova versão)
@@ -500,6 +599,18 @@ const RedapModelsPage = () => {
                                         Habilitar seção de Danos Humanos
                                     </span>
                                 </label>
+
+                                <label className="flex items-center gap-2.5 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(cfg.has_danos_ambientais)}
+                                        onChange={(e) => toggleDanosAmbientais(e.target.checked)}
+                                        className="w-4 h-4 rounded accent-emerald-600"
+                                    />
+                                    <span className="text-xs font-black text-slate-700 dark:text-slate-200">
+                                        Habilitar seção de Danos Ambientais
+                                    </span>
+                                </label>
                             </div>
 
                             <div>
@@ -560,6 +671,87 @@ const RedapModelsPage = () => {
                                                     <button
                                                         type="button"
                                                         onClick={() => removeHumanoIndicator(idx)}
+                                                        className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"
+                                                    >
+                                                        <Trash2 size={13} />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Indicadores de Danos Ambientais (se habilitado) */}
+                        {cfg.has_danos_ambientais && (
+                            <div className="space-y-3 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/40 dark:bg-emerald-950/10">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div>
+                                        <span className="text-xs font-black uppercase text-emerald-800 dark:text-emerald-300 block">
+                                            Indicadores de Danos Ambientais ({(cfg.danos_ambientais_items || []).length})
+                                        </span>
+                                        <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400">
+                                            Cada item terá resposta Sim/Não; em caso positivo, abre o campo de medição (% população atingida ou área atingida).
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={addAmbientalIndicator}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase"
+                                    >
+                                        <Plus size={12} /> Adicionar Dano Ambiental
+                                    </button>
+                                </div>
+
+                                {(cfg.danos_ambientais_items || []).length === 0 ? (
+                                    <p className="text-xs italic text-slate-400">Nenhum indicador ambiental cadastrado.</p>
+                                ) : (
+                                    <div className="space-y-2">
+                                        {(cfg.danos_ambientais_items || []).map((ind, idx) => (
+                                            <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-emerald-100 dark:border-slate-800">
+                                                <div className="sm:col-span-4">
+                                                    <input
+                                                        type="text"
+                                                        value={ind.label || ''}
+                                                        onChange={(e) => updateAmbientalIndicator(idx, 'label', e.target.value)}
+                                                        placeholder="Ex: Poluição da Água / Incêndio em APP"
+                                                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold outline-none"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-3">
+                                                    <select
+                                                        value={ind.tipo_medicao || 'percentual'}
+                                                        onChange={(e) => updateAmbientalIndicator(idx, 'tipo_medicao', e.target.value)}
+                                                        className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold outline-none"
+                                                    >
+                                                        <option value="percentual">Sim/Não + % Pop. Atingida</option>
+                                                        <option value="area">Sim/Não + Área Atingida</option>
+                                                        <option value="texto">Sim/Não + Detalhamento</option>
+                                                    </select>
+                                                </div>
+                                                <div className="sm:col-span-3">
+                                                    <input
+                                                        type="text"
+                                                        value={ind.help || ''}
+                                                        onChange={(e) => updateAmbientalIndicator(idx, 'help', e.target.value)}
+                                                        placeholder="Orientação ao servidor..."
+                                                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs outline-none"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-2 flex items-center justify-end gap-2">
+                                                    <label className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 cursor-pointer" title="Tornar resposta obrigatória">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={Boolean(ind.obrigatorio)}
+                                                            onChange={(e) => updateAmbientalIndicator(idx, 'obrigatorio', e.target.checked)}
+                                                            className="w-3.5 h-3.5 accent-amber-600"
+                                                        />
+                                                        Obrig.
+                                                    </label>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeAmbientalIndicator(idx)}
                                                         className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"
                                                     >
                                                         <Trash2 size={13} />
@@ -658,53 +850,148 @@ const RedapModelsPage = () => {
                             </div>
                         </div>
 
-                        {/* Prejuízos Econômicos Públicos Previstos */}
-                        <div className="space-y-3">
-                            <span className="text-xs font-black uppercase text-slate-700 dark:text-slate-200 block">
-                                Serviços de Prejuízos Econômicos Públicos Previstos ({(cfg.prejuizos_servicos || []).length})
-                            </span>
+                        {/* Prejuízos Econômicos Públicos e Privados Previstos (separados, com pré-lançamento e obrigatoriedade) */}
+                        {[
+                            {
+                                fieldKey: 'prejuizos_servicos',
+                                title: 'Prejuízos Econômicos Públicos Previstos',
+                                subtitle: 'Itens pré-lançados já aparecem no formulário da secretaria com opção "Não houve prejuízo" ou "Houve prejuízo".',
+                                placeholder: 'Ex: Abastecimento de água potável / Transporte escolar emergencial...',
+                                inputVal: newServico,
+                                setInputVal: setNewServico,
+                                accentBtn: 'bg-emerald-600 hover:bg-emerald-700',
+                                badgeBg: 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-900/50',
+                            },
+                            {
+                                fieldKey: 'prejuizos_privados_servicos',
+                                title: 'Prejuízos Econômicos Privados Previstos',
+                                subtitle: 'Cadastre setores privados (ex: Agricultura, Pecuária, Comércio, Indústria) para pré-lançamento e obrigatoriedade.',
+                                placeholder: 'Ex: Agricultura / Pecuária / Comércio / Indústria / Serviços...',
+                                inputVal: newServicoPrivado,
+                                setInputVal: setNewServicoPrivado,
+                                accentBtn: 'bg-indigo-600 hover:bg-indigo-700',
+                                badgeBg: 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-900/50',
+                            },
+                        ].map((group) => {
+                            const normalizedList = normalizePrejuizoConfigList(cfg[group.fieldKey] || []);
+                            return (
+                                <div key={group.fieldKey} className={`space-y-3 p-4 rounded-2xl border ${group.badgeBg}`}>
+                                    <div>
+                                        <span className="text-xs font-black uppercase text-slate-800 dark:text-slate-100 block">
+                                            {group.title} ({normalizedList.length})
+                                        </span>
+                                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                            {group.subtitle}
+                                        </span>
+                                    </div>
 
-                            <div className="space-y-1.5">
-                                {(cfg.prejuizos_servicos || []).map((serv, idx) => (
-                                    <div
-                                        key={idx}
-                                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
-                                    >
-                                        <span>{serv}</span>
+                                    <div className="space-y-2">
+                                        {normalizedList.map((serv, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2"
+                                            >
+                                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                    <span className="text-xs font-black text-slate-800 dark:text-slate-100">{serv.nome}</span>
+                                                    <div className="flex items-center gap-3 flex-wrap">
+                                                        <label className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase text-blue-700 dark:text-blue-300 cursor-pointer" title="Exibir já pré-lançado no formulário da secretaria">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={Boolean(serv.pre_lancado)}
+                                                                onChange={(e) =>
+                                                                    updateServicoPrejuizo(group.fieldKey, idx, (it) => ({
+                                                                        ...it,
+                                                                        pre_lancado: e.target.checked,
+                                                                    }))
+                                                                }
+                                                                className="w-3.5 h-3.5 accent-blue-600"
+                                                            />
+                                                            Pré-lançado
+                                                        </label>
+                                                        <label className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase text-amber-700 dark:text-amber-300 cursor-pointer" title="Secretaria deve marcar Não houve ou preencher Houve prejuízo">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={Boolean(serv.obrigatorio)}
+                                                                onChange={(e) =>
+                                                                    updateServicoPrejuizo(group.fieldKey, idx, (it) => ({
+                                                                        ...it,
+                                                                        obrigatorio: e.target.checked,
+                                                                        pre_lancado: e.target.checked ? true : it.pre_lancado,
+                                                                    }))
+                                                                }
+                                                                className="w-3.5 h-3.5 accent-amber-600"
+                                                            />
+                                                            Obrigatório
+                                                        </label>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeServicoPrejuizo(group.fieldKey, idx)}
+                                                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600"
+                                                        >
+                                                            <Trash2 size={13} />
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {(serv.pre_lancado || serv.obrigatorio) && (
+                                                    <div className="flex items-center gap-3 flex-wrap pt-1.5 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-500">
+                                                        <span className="font-black uppercase tracking-wider text-slate-400">
+                                                            Campos obrigatórios se houver prejuízo:
+                                                        </span>
+                                                        {[
+                                                            { k: 'valor', l: 'Valor (R$)' },
+                                                            { k: 'descricao', l: 'Descrição / Impacto' },
+                                                            { k: 'localidade', l: 'Localidade' },
+                                                        ].map(cf => (
+                                                            <label key={cf.k} className="inline-flex items-center gap-1 font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={Boolean(serv.campos_obrigatorios?.[cf.k])}
+                                                                    onChange={(e) =>
+                                                                        updateServicoPrejuizo(group.fieldKey, idx, (it) => ({
+                                                                            ...it,
+                                                                            campos_obrigatorios: {
+                                                                                ...(it.campos_obrigatorios || {}),
+                                                                                [cf.k]: e.target.checked,
+                                                                            },
+                                                                        }))
+                                                                    }
+                                                                    className="w-3 h-3 accent-emerald-600"
+                                                                />
+                                                                {cf.l}
+                                                            </label>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    <div className="flex gap-2">
+                                        <input
+                                            type="text"
+                                            value={group.inputVal}
+                                            onChange={(e) => group.setInputVal(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    addServicoPrejuizo(group.fieldKey);
+                                                }
+                                            }}
+                                            placeholder={group.placeholder}
+                                            className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none"
+                                        />
                                         <button
                                             type="button"
-                                            onClick={() => removeServicoPrejuizo(idx)}
-                                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600"
+                                            onClick={() => addServicoPrejuizo(group.fieldKey)}
+                                            className={`px-3.5 py-2 rounded-xl ${group.accentBtn} text-white text-xs font-black uppercase`}
                                         >
-                                            <Trash2 size={13} />
+                                            + Adicionar
                                         </button>
                                     </div>
-                                ))}
-                            </div>
-
-                            <div className="flex gap-2">
-                                <input
-                                    type="text"
-                                    value={newServico}
-                                    onChange={(e) => setNewServico(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            addServicoPrejuizo();
-                                        }
-                                    }}
-                                    placeholder="Ex: Transporte escolar emergencial / Manutenção de drenagem..."
-                                    className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs outline-none"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={addServicoPrejuizo}
-                                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase"
-                                >
-                                    + Serviço
-                                </button>
-                            </div>
-                        </div>
+                                </div>
+                            );
+                        })}
 
                         {/* Prévia JSON (recolhível) */}
                         <div className="border-t border-slate-100 dark:border-slate-800 pt-3">
