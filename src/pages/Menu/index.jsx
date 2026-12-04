@@ -641,6 +641,23 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                                     </div>
                                 </button>
                             )}
+
+                            {isModuleEnabled('refprecos') && (
+                                <button
+                                    onClick={() => navigate('/refprecos')}
+                                    className="w-full p-5 flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left"
+                                >
+                                    <div className="flex items-center">
+                                        <div className="p-3 bg-blue-50 dark:bg-blue-950/30 text-[#122e65] dark:text-blue-400 rounded-2xl mr-4">
+                                            <Calculator size={22} />
+                                        </div>
+                                        <div className="flex-1">
+                                            <span className="block font-bold text-slate-800 dark:text-slate-100 text-sm">Referenciais de Preços e Composições</span>
+                                            <span className="text-[10px] font-black text-[#122e65] dark:text-blue-400 uppercase tracking-widest leading-tight">Orçamentação, Valoração & Memória de Cálculo</span>
+                                        </div>
+                                    </div>
+                                </button>
+                            )}
                         </div>
                     </div>
                 )}

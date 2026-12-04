@@ -82,6 +82,7 @@ const ProfileManagement = lazy(() => import('./pages/ProfileManagement'))
 // Configurações do Sistema (Lazy)
 const ConfiguracoesPage = lazy(() => import('./pages/Configuracoes'))
 const MrcrPage = lazy(() => import('./pages/Mrcr'))
+const RefPrecosPage = lazy(() => import('./pages/RefPrecos'))
 const GeoRescueAdminPage = lazy(() => import('./pages/GeoRescue/GeoRescueAdminPage'))
 const SuperAdminPage = lazy(() => import('./pages/SuperAdmin'))
 
@@ -710,6 +711,11 @@ const AppContent = ({
                                 <Route path="/redap/v1/:id" element={
                                     <ProtectedRoute user={userProfile} allowedRoles={REDAP_ROLES}>
                                         <RedapForm />
+                                    </ProtectedRoute>
+                                } />
+                                <Route path="/refprecos" element={
+                                    <ProtectedRoute user={userProfile} allowedRoles={[...AGENT_ROLES, ...REDAP_ROLES]}>
+                                        <RefPrecosPage />
                                     </ProtectedRoute>
                                 } />
 

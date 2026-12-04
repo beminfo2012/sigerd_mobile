@@ -2,7 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     ArrowLeft, Users, Plus, CheckCircle2, Clock, Send, AlertTriangle,
-    FileText, Printer, Download, Eye, Edit3, X, Shield, Sparkles
+    FileText, Printer, Download, Eye, Edit3, X, Shield, Sparkles, Calculator
 } from 'lucide-react';
 import { UserContext } from '../../App';
 import * as redapService from '../../services/redapService';
@@ -224,6 +224,12 @@ const RedapEventPanel = () => {
                             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 text-xs font-bold"
                         >
                             <Download size={15} /> CSV (Aprovados)
+                        </button>
+                        <button
+                            onClick={() => navigate(`/refprecos?origem_sistema=REDAP&origem_tipo=evento&origem_id=${encodeURIComponent(targetEventoId)}&evento_nome=${encodeURIComponent(event?.nome_evento || '')}`)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#122e65] hover:bg-[#193d82] text-white text-xs font-black uppercase tracking-wider shadow-sm"
+                        >
+                            <Calculator size={15} /> Valorar Custos / Danos
                         </button>
                         <button
                             onClick={() => navigate(`/redap/evento-legado/${targetEventoId}`)}

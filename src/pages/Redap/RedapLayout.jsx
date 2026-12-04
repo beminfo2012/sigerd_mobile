@@ -1,7 +1,7 @@
 import React, { useContext } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-    Shield, Calendar, Layers, BarChart3, ArrowLeft, LogOut, User, Users
+    Shield, Calendar, Layers, BarChart3, ArrowLeft, LogOut, User, Users, Calculator
 } from 'lucide-react';
 import { UserContext } from '../../App';
 import { useTenant } from '../../contexts/TenantContext';
@@ -28,6 +28,7 @@ const RedapLayout = ({ children, onLogout }) => {
         { label: 'Modelos', path: '/redap/modelos', icon: Layers, show: isDC },
         { label: 'Indicadores', path: '/redap/indicadores', icon: BarChart3, show: isDC },
         { label: 'Vínculos', path: '/redap/vinculos', icon: Users, show: isDC },
+        { label: 'Referenciais', path: '/refprecos', icon: Calculator, show: true },
     ].filter(i => i.show);
 
     const isActive = (path) => {

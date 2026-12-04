@@ -10,7 +10,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -38,6 +39,7 @@
     "papaparse": "^5.5.4",
     "pdf-parse": "^2.4.5",
     "pdfjs-dist": "^6.0.227",
+    "pg": "^8.23.1",
     "pizzip": "^3.2.0",
     "react": "^18.3.1",
     "react-chartjs-2": "^5.3.1",
@@ -69,6 +71,7 @@
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.17",
     "vite": "^6.0.5",
-    "vite-plugin-pwa": "^0.21.1"
+    "vite-plugin-pwa": "^0.21.1",
+    "vitest": "^5.1.2"
   }
 }
