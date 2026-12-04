@@ -247,16 +247,18 @@ const WebLoginView = ({
                         </div>
                     </form>
 
-                    <div className="pt-8 flex flex-col items-center">
+                    <div className="pt-2 flex flex-col items-center gap-5">
+                        <img
+                            src="/logo_s2_solucoes.png"
+                            alt="S2 Soluções - Tecnologia que transforma gestão"
+                            className="h-20 w-auto object-contain"
+                            onError={(e) => { e.target.style.display = 'none'; }}
+                        />
                         <div className="flex items-center gap-3 text-[10px] font-black text-white/20 uppercase tracking-[2px] hover:text-white/40 transition-colors cursor-help">
                             <Info size={14} />
-                            <span>Contate a COMPDEC-SMJ para ajuda</span>
+                            <span>Contate a S2 Soluções para ajuda</span>
                         </div>
                     </div>
-                </div>
-
-                <div className="absolute bottom-8 text-[10px] font-bold text-white/10 uppercase tracking-[4px]">
-                    SIGERD Mobile v3.0
                 </div>
             </div>
         </div>
