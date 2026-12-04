@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { OPENAPI_SPEC } from '../../../../api/refprecos/v1/contrato.js';
+import { OPENAPI_SPEC } from '../../../../api/refprecos.js';
 import { buscarValoracoesParaRedap } from '../../redap/integracoes/refprecos/refprecosAdapter.js';
 import {
     gerarChaveIdempotencia,

@@ -46,6 +46,10 @@
     ],
     "rewrites": [
         {
+            "source": "/api/refprecos/v1/:endpoint*",
+            "destination": "/api/refprecos?endpoint=:endpoint*"
+        },
+        {
             "source": "/api/(.*)",
             "destination": "/api/$1"
         },

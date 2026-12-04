@@ -1928,9 +1928,36 @@ export const saveDespachoOffline = async (data) => {
     return id
 }
 
-export const deleteDespachoLocal = async (id) => {
-    const db = await initDB()
-    return db.delete('despachos', id)
+export const deleteDespachoLocal = async (idOrDespacho) => {
+    const db = await initDB();
+    const isObj = idOrDespacho && typeof idOrDespacho === 'object';
+    const targetId = isObj ? idOrDespacho.id : idOrDespacho;
+    const targetDespachoCode = isObj ? (idOrDespacho.despacho_id || idOrDespacho.despachoId) : null;
+
+    const all = await db.getAll('despachos');
+    for (const item of all) {
+        const itemCode = item.despacho_id || item.despachoId;
+        if (
+            (targetId !== undefined && targetId !== null && item.id === targetId) ||
+            (targetDespachoCode && itemCode === targetDespachoCode)
+        ) {
+            await db.delete('despachos', item.id);
+        }
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine && targetDespachoCode) {
+        try {
+            const activeTenant = getActiveTenantSync();
+            const tenantId = activeTenant?.id || DEFAULT_TENANT_ID;
+            await supabase
+                .from('despachos')
+                .delete()
+                .eq('tenant_id', tenantId)
+                .eq('despacho_id', targetDespachoCode);
+        } catch (err) {
+            console.warn('[Despachos] Falha ao excluir despacho na nuvem:', err?.message);
+        }
+    }
 }
 
 export const getNextDespachoId = async () => {

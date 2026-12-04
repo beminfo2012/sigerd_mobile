@@ -425,7 +425,7 @@ const VistoriaForm = ({ onBack, initialData = null }) => {
 
     const handleDeleteDespacho = async (despacho) => {
         if (window.confirm(`Deseja realmente excluir o Despacho Nº ${despacho.despacho_id || despacho.despachoId}?`)) {
-            await deleteDespachoLocal(despacho.id);
+            await deleteDespachoLocal(despacho);
             await loadDespachos();
         }
     };

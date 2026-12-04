@@ -12,7 +12,7 @@ import {
     mapearPlanilhaGenerica,
     normalizarUnidade,
 } from '../importacaoValidator.js';
-import { NEON_BANKS } from '../../../../api/refprecos/v1/_neonClient.js';
+import { NEON_BANKS } from '../../../../api/refprecos.js';
 
 describe('Fase 1 — Aritmética Monetária (decimalMath)', () => {
     it('evita imprecisão de ponto flutuante (0.1 + 0.2 = 0.30)', () => {
