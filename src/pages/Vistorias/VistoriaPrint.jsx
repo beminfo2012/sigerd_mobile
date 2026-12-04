@@ -4,7 +4,7 @@ import { supabase } from '../../services/supabase';
 import { MapContainer, TileLayer, Marker, Polygon, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from '../../utils/reportLogos';
-import { getAllVistoriasLocal } from '../../services/db';
+import { getAllVistoriasLocal, getDespachosByVistoriaId } from '../../services/db';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { FileText, Printer, X, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
@@ -143,6 +143,8 @@ const VistoriaPrint = ({ initialData = null, isDrawerMode = false, onClose = nul
     const [data, setData] = useState(initialData || null);
     const [loading, setLoading] = useState(!initialData);
     const [zoom, setZoom] = useState(1.0);
+    const [despachos, setDespachos] = useState([]);
+    const [incluirDespacho, setIncluirDespacho] = useState(true);
 
     const activeZoom = externalZoom !== null ? externalZoom : zoom;
 
@@ -215,6 +217,15 @@ const VistoriaPrint = ({ initialData = null, isDrawerMode = false, onClose = nul
         };
         fetchData();
     }, [id, initialData]);
+
+    useEffect(() => {
+        if (!data) return;
+        const vId = data.vistoriaId || data.vistoria_id || data.id;
+        const proc = data.processo || data.processo_sei;
+        getDespachosByVistoriaId(vId, proc)
+            .then((list) => setDespachos(Array.isArray(list) ? list : []))
+            .catch(() => setDespachos([]));
+    }, [data?.vistoriaId, data?.vistoria_id, data?.id, data?.processo, data?.processo_sei]);
 
     const handlePrint = () => {
         window.dispatchEvent(new Event('trigger-map-print-resize'));
@@ -394,6 +405,17 @@ const VistoriaPrint = ({ initialData = null, isDrawerMode = false, onClose = nul
             }
             isLoading={loading}
             onPrint={handlePrint}
+            toolbarExtras={despachos.length > 0 ? (
+                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-xs font-bold text-[#0B1F3A] cursor-pointer select-none">
+                    <input
+                        type="checkbox"
+                        checked={incluirDespacho}
+                        onChange={(e) => setIncluirDespacho(e.target.checked)}
+                        className="w-4 h-4 accent-[#0B1F3A] rounded"
+                    />
+                    <span>Imprimir com Despacho ({despachos.length})</span>
+                </label>
+            ) : null}
         >
             <style>{`
                 @media screen and (min-width: 769px) {
@@ -1148,6 +1170,126 @@ const VistoriaPrint = ({ initialData = null, isDrawerMode = false, onClose = nul
                         <PdfToImages key={`pdf-${idx}`} base64Data={pdfPhoto.data || pdfPhoto.url} filename={pdfPhoto.name || `Anexo PDF ${idx + 1}`} />
                     ))}
                     </div>
+
+                    {/* Despachos Vinculados (quando habilitado) */}
+                    {incluirDespacho && despachos.length > 0 && despachos.map((d, dIdx) => {
+                        const dNum = d.despachoId || d.despacho_id || '---';
+                        const destStr = Array.isArray(d.destino) ? d.destino.join(', ') : (d.destino || 'Não especificado');
+                        const dataEmissaoStr = d.dataEmissao ? new Date(d.dataEmissao).toLocaleDateString('pt-BR') : '---';
+                        return (
+                            <div
+                                key={d.id || dNum || dIdx}
+                                className="mt-10 pt-8 border-t-2 border-[#1e3a8a]"
+                                style={{ pageBreakBefore: 'always', breakBefore: 'page' }}
+                            >
+                                <div className="text-center mb-6 pb-4 border-b border-slate-200">
+                                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 block mb-1">
+                                        Documento Administrativo Vinculado
+                                    </span>
+                                    <h2 className="text-lg font-black text-[#1e3a8a] uppercase tracking-wide">
+                                        DESPACHO Nº {dNum}
+                                    </h2>
+                                    <p className="text-[11px] font-bold text-slate-500 mt-1">
+                                        {d.tipoDespacho || 'Encaminhamento'} • Emissão: {dataEmissaoStr}
+                                    </p>
+                                </div>
+
+                                <table className="report-table mb-6">
+                                    <tbody>
+                                        <tr>
+                                            <th>Destinatário(s)</th>
+                                            <td>{destStr}</td>
+                                        </tr>
+                                        {(d.processo || d.vistoriaRef || d.vistoria_id) && (
+                                            <tr>
+                                                <th>Referência</th>
+                                                <td>
+                                                    {d.vistoriaRef || d.vistoria_id ? `Vistoria Nº ${d.vistoriaRef || d.vistoria_id}` : ''}
+                                                    {d.processo ? ` • Processo: ${d.processo}` : ''}
+                                                </td>
+                                            </tr>
+                                        )}
+                                        {d.classificacaoRisco && (
+                                            <tr>
+                                                <th>Classificação de Risco</th>
+                                                <td>{d.classificacaoRisco}</td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+
+                                <div className="mb-5">
+                                    <h3 className="text-[11px] font-black text-slate-700 uppercase tracking-wider mb-2">
+                                        Conteúdo do Despacho
+                                    </h3>
+                                    <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
+                                        {d.conteudo ? String(d.conteudo).replace(/<[^>]+>/g, '') : '---'}
+                                    </div>
+                                </div>
+
+                                {d.fundamentacao && (
+                                    <div className="mb-6">
+                                        <h3 className="text-[11px] font-black text-slate-700 uppercase tracking-wider mb-2">
+                                            Fundamentação Técnica / Legal
+                                        </h3>
+                                        <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
+                                            {String(d.fundamentacao).replace(/<[^>]+>/g, '')}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {Array.isArray(d.anexos) && d.anexos.length > 0 && (
+                                    <div className="mb-6 space-y-4">
+                                        <h3 className="text-[11px] font-black text-slate-700 uppercase tracking-wider">
+                                            Anexos do Despacho ({d.anexos.length})
+                                        </h3>
+                                        {d.anexos.map((anx, aIdx) => {
+                                            const src = anx?.dataUrl || anx?.data || anx?.url || '';
+                                            const isImg = anx?.type === 'Foto' || String(src).startsWith('data:image/');
+                                            const isPdf = anx?.type === 'PDF' || String(src).startsWith('data:application/pdf');
+                                            if (isImg && src) {
+                                                return (
+                                                    <div key={aIdx} className="border border-slate-200 rounded-lg p-3 bg-slate-50 avoid-break">
+                                                        <p className="text-[10px] font-bold text-slate-600 mb-2">{anx.name || `Imagem ${aIdx + 1}`}</p>
+                                                        <img src={src} alt={anx.name || `Anexo ${aIdx + 1}`} className="max-w-full max-h-[550px] object-contain mx-auto rounded" />
+                                                    </div>
+                                                );
+                                            }
+                                            if (isPdf && src) {
+                                                return (
+                                                    <PdfToImages
+                                                        key={`desp-pdf-${aIdx}`}
+                                                        base64Data={src}
+                                                        filename={anx.name || `Anexo PDF ${aIdx + 1}`}
+                                                    />
+                                                );
+                                            }
+                                            return (
+                                                <div key={aIdx} className="p-2.5 rounded border border-slate-200 bg-slate-50 text-xs text-slate-600">
+                                                    {anx?.name || `Anexo ${aIdx + 1}`} ({anx?.type || 'Documento'})
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+
+                                <div className="mt-10 flex justify-center avoid-break">
+                                    <div className="flex flex-col items-center text-center">
+                                        <div className="h-16 flex items-end justify-center mb-2">
+                                            {d.assinatura ? (
+                                                <img src={d.assinatura} alt="Assinatura Despacho" className="max-h-full max-w-[180px]" />
+                                            ) : <div className="h-16 w-32 border-b border-dashed border-slate-300"></div>}
+                                        </div>
+                                        <div className="w-48 border-b border-slate-400 mb-1"></div>
+                                        <p className="text-[10px] font-black text-slate-800 uppercase">{d.responsavel || data.agente || '---'}</p>
+                                        {d.matricula && (
+                                            <p className="text-[8px] font-bold text-slate-500 uppercase">Matrícula: {d.matricula}</p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
         </PrintLayout>
     );
 };

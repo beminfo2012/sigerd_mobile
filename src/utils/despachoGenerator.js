@@ -1,6 +1,37 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
+import * as pdfjsLib from 'pdfjs-dist';
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from './reportLogos';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+
+const pdfDataUrlToImages = async (dataUrl) => {
+    try {
+        const base64 = String(dataUrl).replace(/^data:application\/pdf[^;]*;base64,/, '');
+        const binaryString = atob(base64);
+        const bytes = new Uint8Array(binaryString.length);
+        for (let i = 0; i < binaryString.length; i++) {
+            bytes[i] = binaryString.charCodeAt(i);
+        }
+        const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+        const pageImgs = [];
+        for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const viewport = page.getViewport({ scale: 1.8 });
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            pageImgs.push(canvas.toDataURL('image/jpeg', 0.85));
+        }
+        return pageImgs;
+    } catch (e) {
+        console.warn('[DespachoPDF] Erro ao converter PDF anexo:', e);
+        return [];
+    }
+};
 
 export const generateDespachoPDF = async (despachoData) => {
     const urlToBase64 = (url) => {
@@ -28,6 +59,24 @@ export const generateDespachoPDF = async (despachoData) => {
         urlToBase64(LOGO_DEFESA_CIVIL),
         urlToBase64(LOGO_SIGERD)
     ]);
+
+    const anexosLista = Array.isArray(despachoData.anexos) ? despachoData.anexos : [];
+    const anexosRenderizados = await Promise.all(
+        anexosLista.map(async (a, i) => {
+            const src = a?.dataUrl || a?.data || a?.url || '';
+            const isImg = a?.type === 'Foto' || String(src).startsWith('data:image/');
+            const isPdf = a?.type === 'PDF' || String(src).startsWith('data:application/pdf');
+            if (isImg && src) {
+                const imgB64 = await urlToBase64(src);
+                return { name: a?.name || `Imagem ${i + 1}`, kind: 'image', pages: [imgB64] };
+            }
+            if (isPdf && src) {
+                const pages = await pdfDataUrlToImages(src);
+                return { name: a?.name || `Documento PDF ${i + 1}`, kind: 'pdf', pages };
+            }
+            return { name: a?.name || `Anexo ${i + 1}`, kind: 'other', type: a?.type || 'Documento', pages: [] };
+        })
+    );
 
     const despachoNum = despachoData.despachoId || despachoData.despacho_id || '---';
 
@@ -151,13 +200,27 @@ export const generateDespachoPDF = async (despachoData) => {
             </div>
             ` : ''}
 
-            <!-- Anexos (Se houver) -->
-            ${Array.isArray(despachoData.anexos) && despachoData.anexos.length > 0 ? `
-            <div class="pdf-block" style="margin-bottom: 16px;">
-                <div style="font-size: 10px; color: #64748b; font-weight: 800; text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.5px;">Anexos Incorporados (${despachoData.anexos.length})</div>
-                <ul style="margin: 0; padding-left: 20px; font-size: 11px; color: #475569;">
-                    ${despachoData.anexos.map((a, i) => `<li>${a.name || `Anexo ${i + 1}`} (${a.type || 'Documento'})</li>`).join('')}
-                </ul>
+            <!-- Anexos (Visualização completa de imagens e PDFs) -->
+            ${anexosRenderizados.length > 0 ? `
+            <div style="margin-bottom: 16px;">
+                <div class="pdf-block" style="font-size: 10px; color: #64748b; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; letter-spacing: 0.5px;">Anexos Incorporados (${anexosRenderizados.length})</div>
+                ${anexosRenderizados.map((anx) => {
+                    if ((anx.kind === 'image' || anx.kind === 'pdf') && anx.pages.length > 0) {
+                        return anx.pages.map((pageSrc, pIdx) => `
+                            <div class="pdf-block" style="margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; background: #f8fafc; text-align: center;">
+                                <div style="font-size: 10px; font-weight: 700; color: #334155; margin-bottom: 6px; text-align: left;">
+                                    ${anx.name}${anx.pages.length > 1 ? ` — Página ${pIdx + 1}/${anx.pages.length}` : ''}
+                                </div>
+                                <img src="${pageSrc}" style="max-width: 100%; max-height: 760px; object-fit: contain; margin: 0 auto; display: block; border-radius: 4px;" />
+                            </div>
+                        `).join('');
+                    }
+                    return `
+                        <div class="pdf-block" style="margin-bottom: 6px; padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 4px; font-size: 11px; color: #475569;">
+                            ${anx.name} (${anx.type || 'Documento'})
+                        </div>
+                    `;
+                }).join('')}
             </div>
             ` : ''}
 
