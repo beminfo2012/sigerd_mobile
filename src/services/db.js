@@ -1143,7 +1143,6 @@ export const syncSingleItem = async (storeName, item, db) => {
             
             // Handle foreign key violation (parent deleted in cloud), invalid uuid, missing table (404/PGRST204), or despachos table
             const isIgnorableError = table !== 'ocorrencias_operacionais' && (
-                table === 'despachos' ||
                 error.code === '23503' || 
                 error.code === '22P02' || 
                 error.code === '42P01' || 
@@ -1242,7 +1241,7 @@ export const pullAllData = async (force = false) => {
             { table: 'shelter_inventory', store: 'inventory', key: 'inventory_id' },
             { table: 'shelter_distributions', store: 'distributions', key: 'distribution_id' },
             { table: 'emergency_contracts', store: 'emergency_contracts', key: 'contract_id' },
-            //{ table: 'despachos', store: 'despachos', key: 'despacho_id' },
+            { table: 'despachos', store: 'despachos', key: 'despacho_id' },
             { table: 'ocorrencias_operacionais', store: 'ocorrencias_operacionais', key: 'ocorrencia_id' },
             { table: 'agenda_vistorias', store: 'agenda_vistorias', key: null },
             { table: 'desinterdicoes', store: 'desinterdicoes', key: null },
@@ -1266,7 +1265,7 @@ export const pullAllData = async (force = false) => {
                     ? 'id, ocorrencia_id, ocorrencia_id_format, created_at, updated_at, data_ocorrencia, horario_ocorrencia, solicitante, cpf, telefone, tem_solicitante_especifico, endereco, bairro, lat, lng, mortos, feridos, enfermos, desalojados, desabrigados, desaparecidos, outros_afetados, tem_danos_humanos, tipo_ocorrencia, nivel_gravidade, categoria_risco, nivel_risco, subtipos_risco, descricao_danos, observacoes, encaminhada, status, orgao_solicitado, orgao_atendeu, risco_pessoas_estruturas, horario_encaminhamento, numero_ocorrencia_externa, observacao_encaminhamento, historico_status, accuracy, gps_timestamp'
                     : '*';
                 let query = supabase.from(mod.table).select(selectFields).eq('tenant_id', activeTenantId);
-                if (['vistorias', 'ocorrencias_operacionais', 'interdicoes', 'agenda_vistorias', 'redap_records', 'emergency_contracts', 'shelters', 'eventos_desastre', 'redap_secoes', 'redap_fluxo_aprovacao', 'redap_historico_acoes', 'redap_assinaturas'].includes(mod.table)) {
+                if (['vistorias', 'ocorrencias_operacionais', 'interdicoes', 'agenda_vistorias', 'redap_records', 'emergency_contracts', 'despachos', 'shelters', 'eventos_desastre', 'redap_secoes', 'redap_fluxo_aprovacao', 'redap_historico_acoes', 'redap_assinaturas'].includes(mod.table)) {
                     const limitVal = mod.table === 'vistorias' ? 25 : (mod.table === 'ocorrencias_operacionais' ? 60 : 200);
                     query = query.order('created_at', { ascending: false }).limit(limitVal);
                 }
@@ -1282,7 +1281,7 @@ export const pullAllData = async (force = false) => {
                 // Fallback caso alguma tabela específica ainda não tenha a coluna tenant_id
                 if (error && (error.code === '42703' || String(error.message || '').includes('tenant_id'))) {
                     let fallbackQuery = supabase.from(mod.table).select(selectFields);
-                    if (['vistorias', 'ocorrencias_operacionais', 'interdicoes', 'agenda_vistorias', 'redap_records', 'emergency_contracts', 'shelters', 'eventos_desastre', 'redap_secoes', 'redap_fluxo_aprovacao', 'redap_historico_acoes', 'redap_assinaturas'].includes(mod.table)) {
+                    if (['vistorias', 'ocorrencias_operacionais', 'interdicoes', 'agenda_vistorias', 'redap_records', 'emergency_contracts', 'despachos', 'shelters', 'eventos_desastre', 'redap_secoes', 'redap_fluxo_aprovacao', 'redap_historico_acoes', 'redap_assinaturas'].includes(mod.table)) {
                         const limitVal = mod.table === 'vistorias' ? 25 : (mod.table === 'ocorrencias_operacionais' ? 60 : 200);
                         fallbackQuery = fallbackQuery.order('created_at', { ascending: false }).limit(limitVal);
                     }
@@ -1955,9 +1954,40 @@ export const getNextDespachoId = async () => {
 
 export const getDespachosByVistoriaId = async (vistoriaId, processo) => {
     const db = await initDB();
-    const all = await db.getAll('despachos');
+    let all = await db.getAll('despachos');
+
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+        try {
+            const activeTenant = getActiveTenantSync();
+            const tenantId = activeTenant?.id || DEFAULT_TENANT_ID;
+            const { data: remoteDespachos, error } = await supabase
+                .from('despachos')
+                .select('*')
+                .eq('tenant_id', tenantId)
+                .order('created_at', { ascending: false })
+                .limit(200);
+
+            if (!error && Array.isArray(remoteDespachos) && remoteDespachos.length > 0) {
+                const byCode = new Map();
+                for (const localItem of all) {
+                    const code = localItem.despacho_id || localItem.despachoId || String(localItem.id);
+                    byCode.set(code, localItem);
+                }
+                for (const rem of remoteDespachos) {
+                    const code = rem.despacho_id || rem.despachoId || String(rem.id);
+                    if (!byCode.has(code)) {
+                        byCode.set(code, { ...rem, synced: true });
+                    }
+                }
+                all = Array.from(byCode.values());
+            }
+        } catch (err) {
+            console.warn('[Despachos] Falha ao buscar despachos na nuvem:', err?.message);
+        }
+    }
+
     if (!vistoriaId && !processo) {
-        return all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        return all.sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0));
     }
 
     const clean = (val) => val ? String(val).replace(/[^\w]/g, '').toLowerCase() : '';
@@ -1971,7 +2001,7 @@ export const getDespachosByVistoriaId = async (vistoriaId, processo) => {
         if (targetVistoria && dVistoria && (dVistoria === targetVistoria || dVistoria.includes(targetVistoria) || targetVistoria.includes(dVistoria))) return true;
         if (targetProcesso && dProcesso && (dProcesso === targetProcesso || dProcesso.includes(targetProcesso) || targetProcesso.includes(dProcesso))) return true;
         return false;
-    }).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    }).sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0));
 }
 
 export const getRemoteVistoriasCache = async () => {
