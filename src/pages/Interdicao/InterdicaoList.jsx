@@ -8,6 +8,7 @@ import { deleteInterdicaoLocal, getAllInterdicoesLocal, getInterdicaoFull, initD
 import ConfirmModal from '../../components/ConfirmModal'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
+import InterdicaoDrawer from './InterdicaoDrawer'
 
 const InterdicaoList = ({ onNew, onEdit, onDesinterdicao, onEditDesinterdicao }) => {
     const navigate = useNavigate()
@@ -28,6 +29,7 @@ const InterdicaoList = ({ onNew, onEdit, onDesinterdicao, onEditDesinterdicao })
     const [deleteModal, setDeleteModal] = useState({ open: false, interdicao: null })
     const [historyModal, setHistoryModal] = useState({ open: false, item: null })
     const [deleteDesintModal, setDeleteDesintModal] = useState({ open: false, desint: null, interdicaoItem: null })
+    const [drawerInterdicao, setDrawerInterdicao] = useState(null)
 
     useEffect(() => {
         fetchInterdicoes()
@@ -321,7 +323,8 @@ const InterdicaoList = ({ onNew, onEdit, onDesinterdicao, onEditDesinterdicao })
     const activeFiltersCount = Object.values(filters).filter(Boolean).length;
 
     return (
-        <div className="bg-slate-50 dark:bg-slate-900 min-h-screen pb-24 font-sans animate-in fade-in duration-500">
+        <div className="flex h-full overflow-hidden">
+        <div className={`bg-slate-50 dark:bg-slate-900 min-h-screen pb-24 font-sans animate-in fade-in duration-500 flex-1 min-w-0 overflow-y-auto ${drawerInterdicao ? 'hidden md:block md:w-[380px] lg:w-[420px] md:flex-none' : ''}`}>
             {/* Header */}
             <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md px-4 sm:px-6 py-4 sticky top-0 z-20 border-b border-slate-100 dark:border-slate-700 shadow-sm">
                 <div className="w-full mx-auto">
@@ -468,12 +471,12 @@ const InterdicaoList = ({ onNew, onEdit, onDesinterdicao, onEditDesinterdicao })
                         </Button>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    <div className={`gap-4 ${drawerInterdicao ? 'grid grid-cols-1' : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6'}`}>
                         {filteredInterdicoes.map(item => (
                             <Card
                                 key={item.id}
-                                onClick={() => onEdit(item)}
-                                className="group relative bg-white dark:bg-slate-800 p-6 flex flex-col justify-between hover:shadow-xl hover:translate-y-[-4px] active:scale-[0.98] transition-all cursor-pointer border-slate-100 dark:border-slate-700 text-left"
+                                onClick={() => setDrawerInterdicao(item)}
+                                className={`group relative bg-white dark:bg-slate-800 p-6 flex flex-col justify-between hover:shadow-xl hover:translate-y-[-4px] active:scale-[0.98] transition-all cursor-pointer border-slate-100 dark:border-slate-700 text-left ${drawerInterdicao?.id === item.id ? 'ring-2 ring-red-500' : ''}`}
                             >
                                 <div>
                                     <div className="flex justify-between items-start mb-4">
@@ -541,7 +544,21 @@ const InterdicaoList = ({ onNew, onEdit, onDesinterdicao, onEditDesinterdicao })
                                 <div className="flex justify-between items-center pt-4 border-t border-slate-50 dark:border-slate-700/50">
                                     <div className="flex gap-1.5 px-1">
                                         <button
-                                            onClick={(e) => { e.stopPropagation(); window.open(`/interdicao/imprimir/${item.id || item.interdicao_id}`, '_blank') }}
+                                            onClick={async (e) => {
+                                                e.stopPropagation();
+                                                const isUuid = (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+                                                let targetId = (isUuid(item.supabase_id) && item.supabase_id) || (isUuid(item.id) && item.id) || null;
+                                                if (!targetId && navigator.onLine && (item.interdicao_id || item.interdicaoId)) {
+                                                    const { data: row } = await supabase
+                                                        .from('interdicoes')
+                                                        .select('id')
+                                                        .eq('interdicao_id', String(item.interdicao_id || item.interdicaoId))
+                                                        .limit(1)
+                                                        .maybeSingle();
+                                                    if (row?.id) targetId = row.id;
+                                                }
+                                                window.open(`/interdicao/imprimir/${encodeURIComponent(targetId || item.id || item.interdicao_id)}`, '_blank');
+                                            }}
                                             className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-2xl transition-all active:scale-95"
                                             title="Visualizar Detalhes"
                                         >
@@ -761,6 +778,14 @@ const InterdicaoList = ({ onNew, onEdit, onDesinterdicao, onEditDesinterdicao })
                     </div>
                 </div>
             )}
+        </div>
+        {drawerInterdicao && (
+            <InterdicaoDrawer
+                interdicao={drawerInterdicao}
+                onClose={() => setDrawerInterdicao(null)}
+                onEdit={(item) => onEdit(item)}
+            />
+        )}
         </div>
     )
 }

@@ -4,7 +4,7 @@ import { supabase } from '../../services/supabase';
 import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from '../../utils/reportLogos';
-import { getAllInterdicoesLocal } from '../../services/db';
+import { getAllInterdicoesLocal, initDB } from '../../services/db';
 import PrintLayout from '../../components/PrintLayout';
 
 // Utility component to recalibrate map size and center
@@ -60,21 +60,47 @@ const createCustomPin = (color) => {
     });
 };
 
-const InterdicaoPrint = () => {
-    const { id } = useParams();
-    const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(true);
+const InterdicaoPrint = ({ initialData = null, isDrawerMode = false, externalZoom = null }) => {
+    const params = useParams();
+    const id = isDrawerMode ? null : (params?.id || null);
+    const [data, setData] = useState(initialData || null);
+    const [loading, setLoading] = useState(!initialData);
+    const [desinterdicoes, setDesinterdicoes] = useState([]);
+    const [incluirDesinterdicao, setIncluirDesinterdicao] = useState(true);
 
     useEffect(() => {
+        if (initialData) {
+            setData(initialData);
+            setLoading(false);
+            return;
+        }
         const fetchData = async () => {
             if (!id) return;
             try {
                 const decodedId = String(decodeURIComponent(id)).trim();
-                // 1. Try to fetch from Local DB first
+                const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(decodedId);
+
+                // Se temos UUID e estamos online, busca direto da nuvem primeiro (evita cache local sem supabase_id)
+                if (isUuid && typeof navigator !== 'undefined' && navigator.onLine) {
+                    const { data: cloudFirst } = await supabase
+                        .from('interdicoes')
+                        .select('*')
+                        .eq('id', decodedId)
+                        .maybeSingle();
+                    if (cloudFirst) {
+                        setData(cloudFirst);
+                        const docId = (cloudFirst.interdicaoId || cloudFirst.interdicao_id || decodedId).replace('/', '-');
+                        document.title = `Interdição - ${docId} - ${cloudFirst.responsavel_nome || cloudFirst.responsavelNome || 'Proprietário'}`;
+                        setLoading(false);
+                        return;
+                    }
+                }
+
+                // 1. Try to fetch from Local DB (support offline usage)
                 const localInterdicoes = await getAllInterdicoesLocal().catch(() => []);
-                const localMatch = localInterdicoes.find(v => 
-                    String(v.id) === decodedId || 
-                    String(v.interdicaoId) === decodedId || 
+                const localMatch = localInterdicoes.find(v =>
+                    String(v.id) === decodedId ||
+                    String(v.interdicaoId) === decodedId ||
                     String(v.interdicao_id) === decodedId ||
                     String(v.supabase_id) === decodedId
                 );
@@ -88,8 +114,7 @@ const InterdicaoPrint = () => {
                     return;
                 }
 
-                // 2. Fetch from Supabase
-                const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(decodedId);
+                // 2. Fetch from Supabase if not local
                 const isNumeric = /^\d+$/.test(decodedId);
 
                 let query = supabase.from('interdicoes').select('*');
@@ -118,7 +143,73 @@ const InterdicaoPrint = () => {
             }
         };
         fetchData();
-    }, [id]);
+    }, [id, initialData]);
+
+    useEffect(() => {
+        if (!data) return;
+        const iid = data.interdicaoId || data.interdicao_id;
+        const rawId = data.id;
+        const supaId = data.supabase_id;
+        const routeId = id ? String(decodeURIComponent(id)).trim() : null;
+        const candidates = [iid, rawId, supaId, routeId].filter(Boolean).map(String);
+
+        const loadDesinterdicoes = async () => {
+            try {
+                const list = [];
+                if (Array.isArray(data.desinterdicoes) && data.desinterdicoes.length > 0) {
+                    list.push(...data.desinterdicoes);
+                }
+                const db = await initDB().catch(() => null);
+                if (db) {
+                    const localAll = await db.getAll('desinterdicoes').catch(() => []);
+                    localAll.forEach((d) => {
+                        const ref = String(d.interdicao_id || d.interdicaoId || '');
+                        if (ref && candidates.includes(ref)) {
+                            list.push(d);
+                        }
+                    });
+                }
+                if (typeof navigator !== 'undefined' && navigator.onLine) {
+                    const searchIds = new Set(candidates);
+                    if (iid && !supaId) {
+                        const { data: cloudParents } = await supabase
+                            .from('interdicoes')
+                            .select('id')
+                            .eq('interdicao_id', String(iid))
+                            .limit(10);
+                        if (Array.isArray(cloudParents)) {
+                            cloudParents.forEach((p) => { if (p?.id) searchIds.add(String(p.id)); });
+                        }
+                    }
+                    const { data: cloudDesint } = await supabase
+                        .from('desinterdicoes')
+                        .select('*');
+                    if (Array.isArray(cloudDesint)) {
+                        cloudDesint.forEach((d) => {
+                            const ref1 = d.interdicao_id ? String(d.interdicao_id) : '';
+                            const ref2 = d.interdicaoId ? String(d.interdicaoId) : '';
+                            if ((ref1 && searchIds.has(ref1)) || (ref2 && searchIds.has(ref2))) {
+                                list.push(d);
+                            }
+                        });
+                    }
+                }
+                const map = new Map();
+                list.forEach((d) => {
+                    const key = d.supabase_id || d.id || `${d.created_at || d.createdAt}-${d.tipo_desinterdicao}`;
+                    if (!map.has(key)) map.set(key, d);
+                });
+                const unique = Array.from(map.values()).sort(
+                    (a, b) => new Date(b.created_at || b.createdAt || 0) - new Date(a.created_at || a.createdAt || 0)
+                );
+                setDesinterdicoes(unique);
+            } catch (e) {
+                console.warn('Erro ao carregar desinterdições:', e);
+                setDesinterdicoes(Array.isArray(data.desinterdicoes) ? data.desinterdicoes : []);
+            }
+        };
+        loadDesinterdicoes();
+    }, [data?.id, data?.interdicao_id, data?.interdicaoId, data?.supabase_id]);
 
     const handlePrint = () => {
         window.dispatchEvent(new Event('trigger-map-print-resize'));
@@ -152,7 +243,8 @@ const InterdicaoPrint = () => {
 
     return (
         <PrintLayout
-            documentTitle={`Interdição nº ${(data.interdicaoId || data.interdicao_id || id).replace('/', '-')} - ${data.responsavel_nome || data.responsavelNome || 'Proprietário'}`}
+            hideHeader={isDrawerMode}
+            documentTitle={`Interdição nº ${String(data.interdicaoId || data.interdicao_id || id || '---').replace('/', '-')} - ${data.responsavel_nome || data.responsavelNome || 'Proprietário'}`}
             reportTitle="Auto de Interdição"
             subtitle={
                 <>
@@ -163,8 +255,28 @@ const InterdicaoPrint = () => {
             }
             isLoading={loading}
             onPrint={handlePrint}
+            toolbarExtras={desinterdicoes.length > 0 ? (
+                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 cursor-pointer select-none">
+                    <input
+                        type="checkbox"
+                        checked={incluirDesinterdicao}
+                        onChange={(e) => setIncluirDesinterdicao(e.target.checked)}
+                        className="w-4 h-4 accent-emerald-600 rounded"
+                    />
+                    <span>Imprimir com Desinterdição ({desinterdicoes.length})</span>
+                </label>
+            ) : null}
         >
             <style>{`
+                ${externalZoom !== null ? `
+                @media screen and (min-width: 769px) {
+                    .print-container {
+                        transform: scale(${externalZoom}) !important;
+                        transform-origin: top center !important;
+                        margin-bottom: calc(-297mm * (1 - ${externalZoom}) + 20px) !important;
+                    }
+                }
+                ` : ''}
                 @media screen and (max-width: 768px) {
                     .print-preview-wrapper { 
                         overflow-x: auto; 
@@ -478,6 +590,140 @@ const InterdicaoPrint = () => {
                             <p className="text-[8px] text-slate-300 mt-1 uppercase font-mono tracking-tighter">CERTIFICAÇÃO OFICIAL - INTERDIÇÃO Nº {data.interdicaoId || data.interdicao_id}</p>
                         </div>
                     </footer>
+
+                    {/* Desinterdições Vinculadas (quando habilitado) */}
+                    {incluirDesinterdicao && desinterdicoes.length > 0 && desinterdicoes.map((desint, dIdx) => {
+                        const tipoDesint = desint.tipo_desinterdicao || desint.tipoDesinterdicao || 'Total';
+                        const isParcial = String(tipoDesint).toLowerCase() === 'parcial';
+                        const dataReg = desint.created_at || desint.createdAt;
+                        const dataRegStr = dataReg ? new Date(dataReg).toLocaleString('pt-BR') : '---';
+                        const dataNovaVist = desint.data_nova_vistoria || desint.dataNovaVistoria;
+                        const dataNovaVistStr = dataNovaVist ? new Date(dataNovaVist).toLocaleDateString('pt-BR') : '';
+                        const medidas = desint.medidas_corretivas_executadas || desint.medidasCorretivas || '---';
+                        const situacao = desint.situacao_verificada || desint.situacaoVerificada || '---';
+                        const obs = desint.observacoes_tecnicas || desint.observacoes || '';
+                        const resp = desint.agente || data.agente || '---';
+                        const mat = desint.matricula || data.matricula || '---';
+                        const cargo = desint.cargo || data.cargo || 'Agente de Defesa Civil';
+                        const ass = desint.assinatura_agente || desint.assinaturaAgente || null;
+
+                        let desintPhotos = [];
+                        try {
+                            const rawF = desint.fotos || [];
+                            desintPhotos = typeof rawF === 'string' ? JSON.parse(rawF) : (Array.isArray(rawF) ? rawF : []);
+                        } catch { desintPhotos = []; }
+
+                        return (
+                            <div
+                                key={desint.id || dIdx}
+                                className={`mt-10 pt-8 border-t-4 ${isParcial ? 'border-orange-500' : 'border-emerald-600'}`}
+                                style={{ pageBreakBefore: 'always', breakBefore: 'page' }}
+                            >
+                                <div className="text-center mb-6 pb-4 border-b border-slate-200">
+                                    <span className={`text-[10px] font-black uppercase tracking-widest block mb-1 ${isParcial ? 'text-orange-600' : 'text-emerald-600'}`}>
+                                        Histórico Administrativo Vinculado
+                                    </span>
+                                    <h2 className={`text-xl font-black uppercase tracking-wide ${isParcial ? 'text-orange-700' : 'text-emerald-700'}`}>
+                                        AUTO DE DESINTERDIÇÃO {String(tipoDesint).toUpperCase()}
+                                    </h2>
+                                    <p className="text-[11px] font-bold text-slate-500 mt-1">
+                                        Referente à Interdição Nº {data.interdicaoId || data.interdicao_id || '---'} • Registro: {dataRegStr}
+                                    </p>
+                                </div>
+
+                                {/* 1. Identificação */}
+                                <div className="grid grid-cols-2 border border-slate-200 rounded-xl overflow-hidden text-xs mb-6">
+                                    <div className="p-3 border-b border-r border-slate-200 bg-slate-50">
+                                        <p className="text-[9px] font-bold text-slate-400 uppercase mb-1">Data da Desinterdição</p>
+                                        <p className="font-black text-slate-800">{dataRegStr}</p>
+                                    </div>
+                                    <div className="p-3 border-b border-slate-200 bg-slate-50">
+                                        <p className="text-[9px] font-bold text-slate-400 uppercase mb-1">Agente Responsável</p>
+                                        <p className="font-black text-slate-800 uppercase">{resp}</p>
+                                    </div>
+                                    <div className="p-3 border-r border-slate-200 bg-white">
+                                        <p className="text-[9px] font-bold text-slate-400 uppercase mb-1">Proprietário / Responsável</p>
+                                        <p className="font-black text-slate-800 uppercase">{desint.responsavel_nome || desint.responsavelNome || data.responsavel_nome || data.responsavelNome || '---'}</p>
+                                    </div>
+                                    <div className="p-3 bg-white">
+                                        <p className="text-[9px] font-bold text-slate-400 uppercase mb-1">Localidade / Endereço</p>
+                                        <p className="font-black text-slate-800">{desint.endereco || data.endereco || '---'} - {desint.bairro || data.bairro || '---'}</p>
+                                    </div>
+                                    {dataNovaVistStr && (
+                                        <div className="col-span-2 p-3 border-t border-slate-200 bg-slate-50">
+                                            <p className="text-[9px] font-bold text-slate-400 uppercase mb-1">Data da Nova Vistoria</p>
+                                            <p className="font-bold text-slate-800">{dataNovaVistStr}</p>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* 2. Parecer Técnico */}
+                                <div className="space-y-4 mb-6">
+                                    <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 whitespace-pre-wrap">
+                                        <p className="font-black text-[9px] text-emerald-700 uppercase mb-1.5">Medidas Corretivas Executadas:</p>
+                                        {medidas}
+                                    </div>
+                                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-800 whitespace-pre-wrap">
+                                        <p className="font-black text-[9px] text-slate-500 uppercase mb-1.5">Situação Verificada In Loco:</p>
+                                        {situacao}
+                                    </div>
+                                    {obs && (
+                                        <div className="p-4 bg-white rounded-xl border border-slate-200 text-xs text-slate-600 whitespace-pre-wrap">
+                                            <p className="font-black text-[9px] text-slate-400 uppercase mb-1.5">Observações Técnicas:</p>
+                                            {obs}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className={`p-5 border-2 rounded-2xl text-center mb-6 avoid-break ${isParcial ? 'bg-orange-50 border-orange-200' : 'bg-emerald-50 border-emerald-200'}`}>
+                                    <h3 className={`text-sm font-black uppercase tracking-widest ${isParcial ? 'text-orange-800' : 'text-emerald-800'}`}>
+                                        Parecer: Desinterdição {tipoDesint}
+                                    </h3>
+                                    <p className={`text-xs mt-1.5 font-bold ${isParcial ? 'text-orange-700' : 'text-emerald-700'}`}>
+                                        {isParcial
+                                            ? 'O referido imóvel / área encontra-se PARCIALMENTE LIBERADO. As restrições permanecem vigentes para as demais áreas não especificadas.'
+                                            : 'O referido imóvel / área encontra-se LIBERADO para uso regular por não apresentar riscos iminentes no momento da inspeção.'}
+                                    </p>
+                                </div>
+
+                                {desintPhotos.length > 0 && (
+                                    <div className="mb-6">
+                                        <h3 className="text-[11px] font-black text-slate-700 uppercase tracking-wider mb-3">
+                                            Anexo Fotográfico da Desinterdição ({desintPhotos.length})
+                                        </h3>
+                                        <div className="grid grid-cols-2 gap-4">
+                                            {desintPhotos.map((ph, pIdx) => (
+                                                <div key={pIdx} className="border border-slate-200 rounded-lg p-2 bg-slate-50 avoid-break">
+                                                    <img
+                                                        src={ph.data || ph.url || ph}
+                                                        alt={`Desinterdição Foto ${pIdx + 1}`}
+                                                        className="max-w-full max-h-[260px] object-contain mx-auto rounded"
+                                                    />
+                                                    {(ph.legenda || ph.caption) && (
+                                                        <p className="text-[10px] text-slate-600 mt-1.5 font-medium">{ph.legenda || ph.caption}</p>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="mt-8 flex justify-center avoid-break">
+                                    <div className="flex flex-col items-center text-center">
+                                        <div className="h-16 flex items-end justify-center mb-2">
+                                            {ass ? (
+                                                <img src={ass} alt="Assinatura Desinterdição" className="max-h-full max-w-[180px]" />
+                                            ) : <div className="h-16 w-32 border-b border-dashed border-slate-300"></div>}
+                                        </div>
+                                        <div className="w-52 border-b border-slate-400 mb-1"></div>
+                                        <p className="text-[10px] font-black text-slate-800 uppercase">{resp}</p>
+                                        <p className="text-[8px] font-bold text-slate-500 uppercase">{cargo}</p>
+                                        <p className="text-[8px] text-slate-400 uppercase">Matrícula: {mat}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
         </PrintLayout>
     );
 };
