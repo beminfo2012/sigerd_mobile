@@ -13,6 +13,8 @@ import ConfirmModal from '../../components/ConfirmModal';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import OcorrenciaDrawer from './OcorrenciaDrawer';
+import { useExercicio } from '../../contexts/ExercicioContext';
+import { filterRecordsByExercicio } from '../../utils/exercicioUtils';
 
 export const OCORRENCIA_STATUSES = {
     'Pendente': { label: 'Pendente', bg: 'bg-red-100', text: 'text-red-700', border: 'border-red-200' },
@@ -26,6 +28,7 @@ export const OCORRENCIA_STATUSES = {
 const OcorrenciasDashboard = () => {
     const navigate = useNavigate();
     const { userProfile } = useContext(UserContext);
+    const { exercicio } = useExercicio();
     const { toast } = useToast();
     const [records, setRecords] = useState([]);
     const [noprers, setNoprers] = useState([]);
@@ -239,7 +242,8 @@ const OcorrenciasDashboard = () => {
         });
     };
 
-    const filtered = filterByPeriod(records, startDate, endDate).filter(r => {
+    const exercicioRecords = filterRecordsByExercicio(records, exercicio, 'ocorrencias', { includeCrossYearActive: true });
+    const filtered = filterByPeriod(exercicioRecords, startDate, endDate).filter(r => {
         const search = searchTerm.toLowerCase();
         if (!search) return true;
         return (

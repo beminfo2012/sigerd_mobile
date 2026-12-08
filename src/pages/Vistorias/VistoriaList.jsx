@@ -9,10 +9,13 @@ import VistoriaDrawer from './VistoriaDrawer'
 import ConfirmModal from '../../components/ConfirmModal'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
+import { useExercicio } from '../../contexts/ExercicioContext'
+import { filterRecordsByExercicio } from '../../utils/exercicioUtils'
 
 const VistoriaList = ({ onNew, onEdit }) => {
     const navigate = useNavigate()
     const { userProfile } = useContext(UserContext)
+    const { exercicio } = useExercicio()
     const [vistorias, setVistorias] = useState([])
     const [noprers, setNoprers] = useState([])
     const [loading, setLoading] = useState(true)
@@ -227,9 +230,10 @@ const VistoriaList = ({ onNew, onEdit }) => {
         }
     }
 
-    const neighborhoods = [...new Set(vistorias.map(v => v.bairro).filter(Boolean))].sort()
+    const exercicioVistorias = filterRecordsByExercicio(vistorias, exercicio, 'vistorias')
+    const neighborhoods = [...new Set(exercicioVistorias.map(v => v.bairro).filter(Boolean))].sort()
 
-    const filteredVistorias = vistorias.filter(v => {
+    const filteredVistorias = exercicioVistorias.filter(v => {
         const matchesSearch = !searchTerm ||
             v.endereco?.toLowerCase().includes(searchTerm.toLowerCase()) ||
             v.solicitante?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -238,9 +242,11 @@ const VistoriaList = ({ onNew, onEdit }) => {
         const matchesBairro = !filters.bairro || v.bairro === filters.bairro;
         const matchesRisco = !filters.nivelRisco || v.nivelRisco === filters.nivelRisco;
 
-        const vistoriaDate = new Date(v.created_at).toISOString().split('T')[0];
-        const matchesStartDate = !filters.startDate || vistoriaDate >= filters.startDate;
-        const matchesEndDate = !filters.endDate || vistoriaDate <= filters.endDate;
+        const rawFactDate = v.data_hora || v.dataHora || v.created_at;
+        const parsedFactDate = rawFactDate ? new Date(rawFactDate) : null;
+        const vistoriaDate = parsedFactDate && !isNaN(parsedFactDate.getTime()) ? parsedFactDate.toISOString().split('T')[0] : '';
+        const matchesStartDate = !filters.startDate || (vistoriaDate && vistoriaDate >= filters.startDate);
+        const matchesEndDate = !filters.endDate || (vistoriaDate && vistoriaDate <= filters.endDate);
 
         return matchesSearch && matchesBairro && matchesRisco && matchesStartDate && matchesEndDate;
     })

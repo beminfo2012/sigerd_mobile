@@ -9,10 +9,13 @@ import ConfirmModal from '../../components/ConfirmModal'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import InterdicaoDrawer from './InterdicaoDrawer'
+import { useExercicio } from '../../contexts/ExercicioContext'
+import { filterRecordsByExercicio } from '../../utils/exercicioUtils'
 
 const InterdicaoList = ({ onNew, onEdit, onDesinterdicao, onEditDesinterdicao }) => {
     const navigate = useNavigate()
     const { userProfile } = useContext(UserContext)
+    const { exercicio } = useExercicio()
     const [interdicoes, setInterdicoes] = useState([])
     const [loading, setLoading] = useState(true)
     const [sending, setSending] = useState(false)
@@ -302,9 +305,10 @@ const InterdicaoList = ({ onNew, onEdit, onDesinterdicao, onEditDesinterdicao })
         }
     }
 
-    const neighborhoods = [...new Set(interdicoes.map(v => v.bairro).filter(Boolean))].sort()
+    const exercicioInterdicoes = filterRecordsByExercicio(interdicoes, exercicio, 'interdicoes', { includeCrossYearActive: true })
+    const neighborhoods = [...new Set(exercicioInterdicoes.map(v => v.bairro).filter(Boolean))].sort()
 
-    const filteredInterdicoes = interdicoes.filter(v => {
+    const filteredInterdicoes = exercicioInterdicoes.filter(v => {
         const matchesSearch = !searchTerm ||
             v.endereco?.toLowerCase().includes(searchTerm.toLowerCase()) ||
             v.responsavelNome?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -313,9 +317,11 @@ const InterdicaoList = ({ onNew, onEdit, onDesinterdicao, onEditDesinterdicao })
         const matchesBairro = !filters.bairro || v.bairro === filters.bairro;
         const matchesRisco = !filters.riscoGrau || v.riscoGrau === filters.riscoGrau;
 
-        const dateStr = new Date(v.created_at).toISOString().split('T')[0];
-        const matchesStartDate = !filters.startDate || dateStr >= filters.startDate;
-        const matchesEndDate = !filters.endDate || dateStr <= filters.endDate;
+        const rawDate = v.data_hora || v.dataHora || v.created_at;
+        const parsedDate = rawDate ? new Date(rawDate) : null;
+        const dateStr = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate.toISOString().split('T')[0] : '';
+        const matchesStartDate = !filters.startDate || (dateStr && dateStr >= filters.startDate);
+        const matchesEndDate = !filters.endDate || (dateStr && dateStr <= filters.endDate);
 
         return matchesSearch && matchesBairro && matchesRisco && matchesStartDate && matchesEndDate;
     })

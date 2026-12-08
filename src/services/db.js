@@ -2,6 +2,7 @@ import { openDB } from 'idb'
 import { supabase } from './supabase'
 import { toast } from '../components/ToastNotification'
 import { getActiveTenantSync, DEFAULT_TENANT_ID } from './tenantService'
+import { getRecordExercicio, getDefaultExercicio } from '../utils/exercicioUtils'
 
 const DB_NAME = 'defesa-civil-db'
 const DB_VERSION = 36
@@ -604,7 +605,7 @@ export const syncSingleItem = async (storeName, item, db) => {
 
         if (storeName === 'vistorias') {
             let officialId = item.vistoriaId || item.vistoria_id
-            const currentYear = new Date().getFullYear();
+            const targetYear = getRecordExercicio(item, 'vistorias') || getDefaultExercicio();
 
             // [NEW] Upload Signatures to Storage
             let signatureAgenteUrl = item.assinaturaAgente || item.assinatura_agente || null;
@@ -624,40 +625,58 @@ export const syncSingleItem = async (storeName, item, db) => {
             }
 
             if (!officialId) {
-                // Fetch multiple records to find the TRUE numeric maximum
-                const { data: recentData, error: maxError } = await supabase
-                    .from('vistorias')
-                    .select('vistoria_id')
-                    .filter('vistoria_id', 'like', `%/${currentYear}`)
-                    .order('created_at', { ascending: false })
-                    .limit(50);
-
-                let maxNum = 0;
-                if (recentData && recentData.length > 0) {
-                    recentData.forEach(r => {
-                        if (r.vistoria_id && r.vistoria_id.includes('/')) {
-                            const num = parseInt(r.vistoria_id.split('/')[0]);
-                            if (!isNaN(num)) maxNum = Math.max(maxNum, num);
-                        }
+                const activeTenantId = getActiveTenantSync()?.id || DEFAULT_TENANT_ID;
+                let nextSeq = null;
+                try {
+                    const { data: rpcSeq, error: rpcErr } = await supabase.rpc('next_annual_sequence', {
+                        p_tenant_id: activeTenantId,
+                        p_modulo: 'vistorias',
+                        p_ano: targetYear
                     });
+                    if (!rpcErr && typeof rpcSeq === 'number' && rpcSeq > 0) {
+                        nextSeq = rpcSeq;
+                    }
+                } catch {
+                    // fallback to max scan below
                 }
 
-                // Safety check local data
-                const localItems = await db.getAll('vistorias');
-                localItems.forEach(vi => {
-                    const vid = vi.vistoriaId || vi.vistoria_id;
-                    if (vid && vid.includes(`/${currentYear}`)) {
-                        const n = parseInt(vid.split('/')[0]);
-                        if (!isNaN(n)) maxNum = Math.max(maxNum, n);
-                    }
-                });
+                if (!nextSeq) {
+                    const { data: recentData } = await supabase
+                        .from('vistorias')
+                        .select('vistoria_id')
+                        .eq('tenant_id', activeTenantId)
+                        .filter('vistoria_id', 'like', `%/${targetYear}`)
+                        .order('created_at', { ascending: false })
+                        .limit(100);
 
-                officialId = `${(maxNum + 1).toString().padStart(3, '0')}/${currentYear}`;
+                    let maxNum = 0;
+                    if (recentData && recentData.length > 0) {
+                        recentData.forEach(r => {
+                            if (r.vistoria_id && r.vistoria_id.includes('/')) {
+                                const num = parseInt(r.vistoria_id.split('/')[0]);
+                                if (!isNaN(num)) maxNum = Math.max(maxNum, num);
+                            }
+                        });
+                    }
+
+                    const localItems = await db.getAll('vistorias');
+                    localItems.forEach(vi => {
+                        const vidLocal = vi.vistoriaId || vi.vistoria_id;
+                        if (vidLocal && vidLocal.includes(`/${targetYear}`)) {
+                            const n = parseInt(vidLocal.split('/')[0]);
+                            if (!isNaN(n)) maxNum = Math.max(maxNum, n);
+                        }
+                    });
+                    nextSeq = maxNum + 1;
+                }
+
+                officialId = `${nextSeq.toString().padStart(3, '0')}/${targetYear}`;
             }
 
             // Normalização e Higienização (Proteção Química)
             payload = {
                 vistoria_id: officialId,
+                ano_referencia: targetYear,
                 processo: item.processo || '',
                 agente: item.agente || '',
                 matricula: item.matricula || '',
@@ -706,44 +725,59 @@ export const syncSingleItem = async (storeName, item, db) => {
             }
         } else if (storeName === 'interdicoes') {
             let officialId = item.interdicaoId || item.interdicao_id
-            const currentYear = new Date().getFullYear();
+            const targetYear = getRecordExercicio(item, 'interdicoes') || getDefaultExercicio();
 
-            // [FIX] Robust Numeric Max ID Fetching for Interdicoes
             if (!officialId) {
-                console.log(`[Sync] Fetching max ID for Interdicoes sequence...`);
-                const { data: recentData, error: maxError } = await supabase
-                    .from('interdicoes')
-                    .select('interdicao_id')
-                    .filter('interdicao_id', 'like', `%/${currentYear}`)
-                    .order('created_at', { ascending: false })
-                    .limit(50);
-
-                if (maxError) {
-                    console.error(`[Sync] Error fetching max sequence for interdicoes:`, maxError);
+                const activeTenantId = getActiveTenantSync()?.id || DEFAULT_TENANT_ID;
+                let nextSeq = null;
+                try {
+                    const { data: rpcSeq, error: rpcErr } = await supabase.rpc('next_annual_sequence', {
+                        p_tenant_id: activeTenantId,
+                        p_modulo: 'interdicoes',
+                        p_ano: targetYear
+                    });
+                    if (!rpcErr && typeof rpcSeq === 'number' && rpcSeq > 0) {
+                        nextSeq = rpcSeq;
+                    }
+                } catch {
+                    // fallback
                 }
 
-                let maxNum = 0;
-                if (recentData && recentData.length > 0) {
-                    recentData.forEach(r => {
-                        if (r.interdicao_id && r.interdicao_id.includes('/')) {
-                            const num = parseInt(r.interdicao_id.split('/')[0]);
-                            if (!isNaN(num)) maxNum = Math.max(maxNum, num);
+                if (!nextSeq) {
+                    const { data: recentData, error: maxError } = await supabase
+                        .from('interdicoes')
+                        .select('interdicao_id')
+                        .eq('tenant_id', activeTenantId)
+                        .filter('interdicao_id', 'like', `%/${targetYear}`)
+                        .order('created_at', { ascending: false })
+                        .limit(100);
+
+                    if (maxError) {
+                        console.error(`[Sync] Error fetching max sequence for interdicoes:`, maxError);
+                    }
+
+                    let maxNum = 0;
+                    if (recentData && recentData.length > 0) {
+                        recentData.forEach(r => {
+                            if (r.interdicao_id && r.interdicao_id.includes('/')) {
+                                const num = parseInt(r.interdicao_id.split('/')[0]);
+                                if (!isNaN(num)) maxNum = Math.max(maxNum, num);
+                            }
+                        });
+                    }
+
+                    const localItems = await db.getAll('interdicoes');
+                    localItems.forEach(li => {
+                        const lid = li.interdicaoId || li.interdicao_id;
+                        if (lid && lid.includes(`/${targetYear}`)) {
+                            const n = parseInt(lid.split('/')[0]);
+                            if (!isNaN(n)) maxNum = Math.max(maxNum, n);
                         }
                     });
+                    nextSeq = maxNum + 1;
                 }
 
-                // Safety check local data
-                const localItems = await db.getAll('interdicoes');
-                localItems.forEach(li => {
-                    const lid = li.interdicaoId || li.interdicao_id;
-                    if (lid && lid.includes(`/${currentYear}`)) {
-                        const n = parseInt(lid.split('/')[0]);
-                        if (!isNaN(n)) maxNum = Math.max(maxNum, n);
-                    }
-                });
-
-                officialId = `${(maxNum + 1).toString().padStart(3, '0')}/${currentYear}`;
-                console.log(`[Sync] Assigned NEW Interdicao ID: ${officialId} (Max was ${maxNum})`);
+                officialId = `${nextSeq.toString().padStart(3, '0')}/${targetYear}`;
             }
 
             // [NEW] Upload Signatures to Storage for Interdicoes
@@ -765,6 +799,7 @@ export const syncSingleItem = async (storeName, item, db) => {
 
             payload = {
                 interdicao_id: officialId,
+                ano_referencia: targetYear,
                 data_hora: item.dataHora || item.data_hora || new Date().toISOString(),
                 municipio: item.municipio || 'Santa Maria de Jetibá',
                 bairro: item.bairro || '',
@@ -886,41 +921,56 @@ export const syncSingleItem = async (storeName, item, db) => {
             }
         } else if (storeName === 'ocorrencias_operacionais') {
             const folder = 'ocorrencias';
-            const currentYear = new Date().getFullYear();
+            const targetYear = getRecordExercicio(item, 'ocorrencias') || getDefaultExercicio();
             let officialIdFormat = item.ocorrencia_id_format;
 
-            // [FIX] Robust Numeric Max ID Fetching for Ocorrencias if missing
             if (!officialIdFormat) {
-                console.log(`[Sync] Fetching max ID for Ocorrencias sequence...`);
-                const { data: recentData, error: maxError } = await supabase
-                    .from('ocorrencias_operacionais')
-                    .select('ocorrencia_id_format')
-                    .ilike('ocorrencia_id_format', `%/${currentYear}`)
-                    .order('created_at', { ascending: false })
-                    .limit(50);
+                const activeTenantId = getActiveTenantSync()?.id || DEFAULT_TENANT_ID;
+                let nextSeq = null;
+                try {
+                    const { data: rpcSeq, error: rpcErr } = await supabase.rpc('next_annual_sequence', {
+                        p_tenant_id: activeTenantId,
+                        p_modulo: 'ocorrencias',
+                        p_ano: targetYear
+                    });
+                    if (!rpcErr && typeof rpcSeq === 'number' && rpcSeq > 0) {
+                        nextSeq = rpcSeq;
+                    }
+                } catch {
+                    // fallback
+                }
 
-                let maxNum = 0;
-                if (recentData && recentData.length > 0) {
-                    recentData.forEach(r => {
-                        if (r.ocorrencia_id_format && r.ocorrencia_id_format.includes('/')) {
-                            const num = parseInt(r.ocorrencia_id_format.split('/')[0]);
+                if (!nextSeq) {
+                    const { data: recentData } = await supabase
+                        .from('ocorrencias_operacionais')
+                        .select('ocorrencia_id_format')
+                        .eq('tenant_id', activeTenantId)
+                        .ilike('ocorrencia_id_format', `%/${targetYear}`)
+                        .order('created_at', { ascending: false })
+                        .limit(100);
+
+                    let maxNum = 0;
+                    if (recentData && recentData.length > 0) {
+                        recentData.forEach(r => {
+                            if (r.ocorrencia_id_format && r.ocorrencia_id_format.includes('/')) {
+                                const num = parseInt(r.ocorrencia_id_format.split('/')[0]);
+                                if (!isNaN(num)) maxNum = Math.max(maxNum, num);
+                            }
+                        });
+                    }
+
+                    const localRecords = await db.getAll('ocorrencias_operacionais');
+                    localRecords.forEach(r => {
+                        const oidLocal = r.ocorrencia_id_format;
+                        if (oidLocal && oidLocal.includes(`/${targetYear}`)) {
+                            const num = parseInt(oidLocal.split('/')[0]);
                             if (!isNaN(num)) maxNum = Math.max(maxNum, num);
                         }
                     });
+                    nextSeq = maxNum + 1;
                 }
 
-                // Check local too
-                const localRecords = await db.getAll('ocorrencias_operacionais');
-                localRecords.forEach(r => {
-                    const oid = r.ocorrencia_id_format;
-                    if (oid && oid.includes(`/${currentYear}`)) {
-                        const num = parseInt(oid.split('/')[0]);
-                        if (!isNaN(num)) maxNum = Math.max(maxNum, num);
-                    }
-                });
-
-                officialIdFormat = `${(maxNum + 1).toString().padStart(3, '0')}/${currentYear}`;
-                console.log(`[Sync] Assigned NEW Ocorrencia Format ID: ${officialIdFormat}`);
+                officialIdFormat = `${nextSeq.toString().padStart(3, '0')}/${targetYear}`;
             }
 
             const oid = item.ocorrencia_id || crypto.randomUUID();
@@ -954,6 +1004,7 @@ export const syncSingleItem = async (storeName, item, db) => {
             payload = {
                 ocorrencia_id: oid,
                 ocorrencia_id_format: officialIdFormat,
+                ano_referencia: targetYear,
                 agente: item.agente || '',
                 matricula: item.matricula || '',
                 cargo: item.cargo || '',
@@ -1120,7 +1171,7 @@ export const syncSingleItem = async (storeName, item, db) => {
 
         console.log(`[Sync] Upserting to Supabase table '${table}'...`, payload);
 
-        const { data: syncedItems, error } = await supabase.from(table).upsert([payload], {
+        const upsertOptions = {
             onConflict: storeName === 'vistorias' ? 'vistoria_id' :
                 storeName === 'interdicoes' ? 'interdicao_id' :
                     storeName === 'shelters' ? 'shelter_id' :
@@ -1136,7 +1187,17 @@ export const syncSingleItem = async (storeName, item, db) => {
                                                             (storeName === 'desinterdicoes' && payload.id) ? 'id' :
                                                                 ['redap_eventos', 'redap_registros', 'eventos_desastre', 'redap_secoes', 'redap_fluxo_aprovacao', 'redap_historico_acoes', 'redap_assinaturas'].includes(storeName) ? 'id' :
                                                                     undefined
-        }).select();
+        };
+
+        let { data: syncedItems, error } = await supabase.from(table).upsert([payload], upsertOptions).select();
+
+        // Fallback seguro caso a coluna ano_referencia ainda não tenha sido aplicada no banco
+        if (error && (error.code === '42703' || error.code === 'PGRST204' || String(error.message || '').includes('ano_referencia')) && 'ano_referencia' in payload) {
+            const { ano_referencia: _omit, ...fallbackPayload } = payload;
+            const retryRes = await supabase.from(table).upsert([fallbackPayload], upsertOptions).select();
+            syncedItems = retryRes.data;
+            error = retryRes.error;
+        }
 
         if (error) {
             console.error(`[Sync] Supabase Upsert Error (${table}):`, error);

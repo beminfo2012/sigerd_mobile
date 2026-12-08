@@ -11,11 +11,14 @@ import { REDAP_REPORT_STATUS } from '../../utils/redapModelsConfig';
 import EventModal from './components/EventModal';
 import ConfirmModal from '../../components/ConfirmModal';
 import { useToast } from '../../components/ToastNotification';
+import { useExercicio } from '../../contexts/ExercicioContext';
+import { filterRecordsByExercicio } from '../../utils/exercicioUtils';
 
 const RedapPortalDashboard = () => {
     const navigate = useNavigate();
     const user = useContext(UserContext);
     const { toast } = useToast();
+    const { exercicio } = useExercicio();
     const isDC = redapV3.isDefesaCivilRole(user?.role);
 
     const [loading, setLoading] = useState(true);
@@ -87,6 +90,9 @@ const RedapPortalDashboard = () => {
                 evento: events.find(e => e.id === r.evento_id),
             }))
             .filter(r => {
+                const target = r.evento || r;
+                const matched = filterRecordsByExercicio([target], exercicio, 'redap').length > 0;
+                if (!matched) return false;
                 if (!searchTerm.trim()) return true;
                 const q = searchTerm.toLowerCase();
                 return (
@@ -97,7 +103,8 @@ const RedapPortalDashboard = () => {
             })
         : [];
 
-    const filteredEvents = events.filter(e => {
+    const exercicioEvents = filterRecordsByExercicio(events, exercicio, 'redap');
+    const filteredEvents = exercicioEvents.filter(e => {
         if (!searchTerm.trim()) return true;
         const q = searchTerm.toLowerCase();
         return (

@@ -20,6 +20,7 @@ import MobileNavigation from './components/MobileNavigation'
 import { ativarSincronizacaoOfflineAutomatica } from './services/SincronizacaoVistorias'
 import { OperacaoProvider } from './contexts/OperacaoContext'
 import { TenantProvider } from './contexts/TenantContext'
+import { ExercicioProvider } from './contexts/ExercicioContext'
 import { isRedapSubdomain, isRedapStandalonePath, probeRedapSubdomain } from './utils/redapDomain'
 import { isAdminSubdomain, isAdminStandalonePath, probeAdminSubdomain } from './utils/adminDomain'
 import { isStrictSuperAdmin, DEFAULT_TENANT_ID } from './services/tenantService'
@@ -136,6 +137,9 @@ const NortisModule = lazy(() => import('./pages/Nortis'))
 
 // Business Intelligence (BI)
 const BusinessIntelligence = lazy(() => import('./pages/BI'))
+
+// Histórico e Indicadores Anuais
+const HistoricoAnual = lazy(() => import('./pages/HistoricoAnual'))
 
 // Global Search Page
 const SearchResultsPage = lazy(() => import('./pages/Search/SearchResultsPage'))
@@ -357,6 +361,11 @@ const AppContent = ({
                                 <Route path="/bi" element={
                                     <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Secretário']}>
                                         <BusinessIntelligence />
+                                    </ProtectedRoute>
+                                } />
+                                <Route path="/historico-anual" element={
+                                    <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Secretário']}>
+                                        <HistoricoAnual />
                                     </ProtectedRoute>
                                 } />
                                 <Route path="/busca" element={
@@ -1085,7 +1094,8 @@ function App() {
         <ErrorBoundary>
             <UserContext.Provider value={userProfile}>
                 <TenantProvider userProfile={userProfile}>
-                    <Router>
+                    <ExercicioProvider>
+                        <Router>
                         <AppContent
                             isAuthenticated={isAuthenticated}
                             userProfile={userProfile}
@@ -1103,6 +1113,7 @@ function App() {
                         />
                     </Router>
                     <ToastContainer />
+                    </ExercicioProvider>
                 </TenantProvider>
             </UserContext.Provider>
         </ErrorBoundary>

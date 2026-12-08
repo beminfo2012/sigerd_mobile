@@ -227,6 +227,13 @@ const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP
             roles: ['Admin', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Secretário', 'admin', 'Agente de Defesa Civil', 'Técnico em Edificações', 'Operador', ...AGENT_ROLES, ...REDAP_ROLES, ...HUMANITARIAN_ROLES]
         },
         {
+            label: 'Histórico Anual',
+            icon: BarChart3,
+            path: '/historico-anual',
+            moduleId: 'bi',
+            roles: ['Admin', 'Administrador', 'administrador', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Secretário']
+        },
+        {
             label: 'Configurações',
             icon: Settings,
             path: '/menu',

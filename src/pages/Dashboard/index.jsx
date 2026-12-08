@@ -21,6 +21,8 @@ import { BILinkFooter } from '../../components/dashboard/BILinkFooter'
 import { APP_VERSION } from '../../version'
 import { getActiveTenantSync, DEFAULT_TENANT_ID, resolveTenantCenter } from '../../services/tenantService'
 import { useTenant } from '../../contexts/TenantContext'
+import { useExercicio } from '../../contexts/ExercicioContext'
+import { filterRecordsByExercicio } from '../../utils/exercicioUtils'
 
 
 const createCustomPin = (color) => {
@@ -3143,6 +3145,7 @@ const Dashboard = () => {
     const [activeContingencyPlan, setActiveContingencyPlan] = useState(null)
 
     const { tenant } = useTenant()
+    const { exercicio } = useExercicio()
     const tenantCenter = useMemo(() => resolveTenantCenter(tenant), [tenant])
 
     // Responsive Switch Logic
@@ -3297,18 +3300,28 @@ const Dashboard = () => {
                 return Array.from(uniqueMap.values());
             };
 
-            const initialAllV = deduplicate([...(cachedVistorias || []), ...(localVistorias || [])]);
-            const initialAllO = deduplicate(localOcorrencias || []);
+            const initialAllV = filterRecordsByExercicio(
+                deduplicate([...(cachedVistorias || []), ...(localVistorias || [])]),
+                exercicio,
+                'vistorias'
+            );
+            const initialAllO = filterRecordsByExercicio(
+                deduplicate(localOcorrencias || []),
+                exercicio,
+                'ocorrencias',
+                { includeCrossYearActive: true }
+            );
 
             // Extract interdicoes from vistorias AND combine with local interdicoes table (Filtering out desinterditadas)
             const vistoriasWithI = (initialAllV || []).filter(v =>
                 v && (v.interdicao_id || v.interdicaoId || v.tipo_interdicao || v.id_interdicao || v.risco_tipo || v.medida_tipo || v.motivo_interdicao)
             );
-            const initialAllI = deduplicate([...(localInterdicoes || []), ...vistoriasWithI]).filter(i => {
+            const initialAllIRaw = deduplicate([...(localInterdicoes || []), ...vistoriasWithI]).filter(i => {
                 if (!i) return false;
                 const statusStr = String(i.status || i.status_interdicao || i.situacao || i.tipo_documento || '').toLowerCase();
                 return !(statusStr.includes('desinterdit') || statusStr.includes('liberad') || statusStr.includes('revogad') || statusStr === 'cancelada' || statusStr === 'excluido');
             });
+            const initialAllI = filterRecordsByExercicio(initialAllIRaw, exercicio, 'interdicoes', { includeCrossYearActive: true });
 
             const vProcessed = processLocations(initialAllV, 'v');
             const oProcessed = processLocations(initialAllO, 'o');
@@ -3325,7 +3338,7 @@ const Dashboard = () => {
             setLoading(false);
 
             // Refetch in background - IMPORTANT: Merge with existing structure
-            api.getDashboardData().then(dashResult => {
+            api.getDashboardData(exercicio).then(dashResult => {
                 if (dashResult) {
                     // dashResult is already structured: { vistorias: { stats, breakdown, locations... }, stats: { ... }, locations: [...] }
                     setData(prev => ({
@@ -3420,7 +3433,7 @@ const Dashboard = () => {
         }
     }
 
-    useEffect(() => { load() }, [tenant?.id, tenant?.latitude_padrao, tenant?.longitude_padrao, tenant?.codigo_ibge])
+    useEffect(() => { load() }, [tenant?.id, tenant?.latitude_padrao, tenant?.longitude_padrao, tenant?.codigo_ibge, exercicio])
 
     const handleSync = async () => {
         if (syncing) return

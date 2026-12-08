@@ -2,6 +2,7 @@ import React from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { ChevronRight, Search, Settings, HelpCircle, User } from 'lucide-react';
 import GlobalSearchBar from './GlobalSearchBar';
+import ExercicioSelector from './ExercicioSelector';
 
 const DesktopHeader = ({ userProfile }) => {
     const location = useLocation();
@@ -34,8 +35,9 @@ const DesktopHeader = ({ userProfile }) => {
             {/* Barra de Pesquisa Global Centralizada (~36% da largura) */}
             <GlobalSearchBar />
 
-            <div className="flex items-center gap-4">
-                <div className="flex items-center gap-3 border-l border-white/20 pl-4">
+            <div className="flex items-center gap-3">
+                <ExercicioSelector />
+                <div className="flex items-center gap-3 border-l border-white/20 pl-3">
                     <div className="text-right">
                         <p className="text-xs font-black text-white leading-none uppercase tracking-tight">{userProfile?.full_name || 'Operador'}</p>
                     </div>

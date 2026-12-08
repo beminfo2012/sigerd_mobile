@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { getActiveTenantSync } from './tenantService'
 import { getRemoteVistoriasCache, saveRemoteVistoriasCache, getAllVistoriasLocal, getAllInterdicoesLocal } from './db'
 import { getOcorrenciasLocal } from './ocorrenciasDb'
+import { filterRecordsByExercicio, getActiveExercicioSync } from '../utils/exercicioUtils'
 
 const colorPalette = {
     // Ocorrências Tipologias
@@ -175,8 +176,9 @@ const processLocalidadeBreakdown = (list) => {
 };
 
 export const api = {
-    async getDashboardData() {
+    async getDashboardData(exercicioParam = null) {
         try {
+            const activeExercicio = exercicioParam ?? getActiveExercicioSync();
             const activeTenant = getActiveTenantSync();
             const inmetQuery = new URLSearchParams({
                 ibge: activeTenant?.codigo_ibge || '3204559',
@@ -186,13 +188,13 @@ export const api = {
             // 1. Fetch data from Supabase in parallel with extended limits
             const [remoteVistorias, remoteOcorrencias, remoteInterdicoes, remoteDesinterdicoes, localVistorias, localOcorrencias, localInterdicoes, inmetResp] = await Promise.all([
                 navigator.onLine ? supabase.from('vistorias')
-                    .select('id, vistoria_id, created_at, bairro, categoria_risco, nivel_risco, latitude, longitude, endereco')
+                    .select('id, vistoria_id, created_at, data_hora, bairro, categoria_risco, nivel_risco, latitude, longitude, endereco')
                     .order('created_at', { ascending: false })
-                    .limit(250) : Promise.resolve({ data: [] }),
+                    .limit(1000) : Promise.resolve({ data: [] }),
                 navigator.onLine ? supabase.from('ocorrencias_operacionais')
-                    .select('id, ocorrencia_id, ocorrencia_id_format, created_at, updated_at, data_ocorrencia, horario_ocorrencia, solicitante, cpf, telefone, tem_solicitante_especifico, endereco, bairro, lat, lng, mortos, feridos, enfermos, desalojados, desabrigados, desaparecidos, outros_afetados, tem_danos_humanos, tipo_ocorrencia, nivel_gravidade, categoria_risco, nivel_risco, subtipos_risco, descricao_danos, observacoes, encaminhada, status, orgao_solicitado, orgao_atendeu, risco_pessoas_estruturas, horario_encaminhamento, numero_ocorrencia_externa, observacao_encaminhamento, historico_status, accuracy, gps_timestamp')
+                    .select('id, ocorrencia_id, ocorrencia_id_format, created_at, updated_at, data_ocorrencia, data_fim_ocorrencia, horario_ocorrencia, solicitante, cpf, telefone, tem_solicitante_especifico, endereco, bairro, lat, lng, mortos, feridos, enfermos, desalojados, desabrigados, desaparecidos, outros_afetados, tem_danos_humanos, tipo_ocorrencia, nivel_gravidade, categoria_risco, nivel_risco, subtipos_risco, descricao_danos, observacoes, encaminhada, status, orgao_solicitado, orgao_atendeu, risco_pessoas_estruturas, horario_encaminhamento, numero_ocorrencia_externa, observacao_encaminhamento, historico_status, accuracy, gps_timestamp')
                     .order('created_at', { ascending: false })
-                    .limit(250) : Promise.resolve({ data: [] }),
+                    .limit(1000) : Promise.resolve({ data: [] }),
                 navigator.onLine ? supabase.from('interdicoes')
                     .select('*')
                     .order('created_at', { ascending: false })
@@ -218,7 +220,8 @@ export const api = {
                 const key = businessId ? String(businessId) : (v.id ? `tech-${v.id}` : `rnd-${Math.random()}`);
                 vMap.set(key, v);
             });
-            const allVistorias = Array.from(vMap.values());
+            const allVistoriasRaw = Array.from(vMap.values());
+            const allVistorias = filterRecordsByExercicio(allVistoriasRaw, activeExercicio, 'vistorias');
 
             // 3. Process Ocorrencias
             const oData = remoteOcorrencias.data || [];
@@ -230,7 +233,8 @@ export const api = {
                 const key = businessId ? String(businessId) : (o.id ? `tech-${o.id}` : `rnd-${Math.random()}`);
                 oMap.set(key, o);
             });
-            const allOcorrencias = Array.from(oMap.values());
+            const allOcorrenciasRaw = Array.from(oMap.values());
+            const allOcorrencias = filterRecordsByExercicio(allOcorrenciasRaw, activeExercicio, 'ocorrencias', { includeCrossYearActive: true });
 
             // 4. Process Interdicoes (Filter out desinterdições to count ONLY active interdictions)
             const iData = remoteInterdicoes.data || [];
@@ -256,7 +260,7 @@ export const api = {
             })().catch(() => []);
             const allDesint = [...desintData, ...localDesint];
 
-            const allInterdicoes = rawInterdicoes.filter(i => {
+            const allInterdicoesActive = rawInterdicoes.filter(i => {
                 if (!i) return false;
                 const st = String(i.status || i.status_interdicao || i.situacao || i.tipo_documento || '').toLowerCase();
                 if (st.includes('desinterdit') || st.includes('liberad') || st.includes('revogad') || st === 'cancelada' || st === 'excluido') {
@@ -271,6 +275,7 @@ export const api = {
                 });
                 return !hasTotalDesint;
             });
+            const allInterdicoes = filterRecordsByExercicio(allInterdicoesActive, activeExercicio, 'interdicoes', { includeCrossYearActive: true });
 
             // 5. INMET (fetch local with production fallback and database fallback)
             let inmetAlerts = [];
