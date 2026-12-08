@@ -95,11 +95,21 @@ export default function DocumentReferencesManager({ referencias = [], onChange }
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-1">
                               <span className="font-black text-slate-800 dark:text-slate-100 text-sm">
-                                {ref.tipo?.toUpperCase()} Nº {ref.numero}{ref.ano ? `/${ref.ano}` : ''}
+                                {ref.titulo_oficial || `${ref.tipo?.toUpperCase()} Nº ${ref.numero}${ref.ano ? `/${ref.ano}` : ''}`}
                               </span>
                               {ref.ambito && (
                                 <span className="bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase">
                                   {ref.ambito}
+                                </span>
+                              )}
+                              {ref.dispositivo_citado && (
+                                <span className="bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                                  {ref.dispositivo_citado}{ref.pagina_citada ? ` • Pág. ${ref.pagina_citada}` : ''}
+                                </span>
+                              )}
+                              {ref.versao_citada && (
+                                <span className="bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                                  v{ref.versao_citada} ({ref.tipo_citacao === 'resumida' ? 'Resumida' : 'Literal'})
                                 </span>
                               )}
                             </div>
@@ -118,9 +128,16 @@ export default function DocumentReferencesManager({ referencias = [], onChange }
                                 </button>
                               </div>
                             ) : (
-                              <p className="text-sm text-slate-600 dark:text-slate-400 italic">
-                                {ref.descricao_uso || ref.ementa}
-                              </p>
+                              <>
+                                <p className="text-sm text-slate-600 dark:text-slate-400 italic">
+                                  {ref.descricao_uso || ref.trecho_snapshot || ref.ementa}
+                                </p>
+                                {ref.referencia_bibliografica && (
+                                  <p className="text-[11px] text-slate-400 mt-1">
+                                    {ref.referencia_bibliografica}
+                                  </p>
+                                )}
+                              </>
                             )}
                           </div>
 
@@ -133,9 +150,9 @@ export default function DocumentReferencesManager({ referencias = [], onChange }
                               >
                                 <Edit2 size={14} />
                               </button>
-                              {ref.url_fonte_oficial && (
+                              {(ref.url_fonte || ref.url_fonte_oficial) && (
                                 <a
-                                  href={ref.url_fonte_oficial}
+                                  href={ref.url_fonte || ref.url_fonte_oficial}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded transition-colors"
