@@ -135,11 +135,9 @@ const NoprerModule = lazy(() => import('./pages/Noprer'))
 // NORTIS
 const NortisModule = lazy(() => import('./pages/Nortis'))
 
-// Business Intelligence (BI)
-const BusinessIntelligence = lazy(() => import('./pages/BI'))
-
 // Histórico e Indicadores Anuais
 const HistoricoAnual = lazy(() => import('./pages/HistoricoAnual'))
+const RelatorioAnualPrint = lazy(() => import('./pages/HistoricoAnual/RelatorioAnualPrint'))
 
 // Global Search Page
 const SearchResultsPage = lazy(() => import('./pages/Search/SearchResultsPage'))
@@ -358,14 +356,14 @@ const AppContent = ({
                                         <Pluviometros />
                                     </ProtectedRoute>
                                 } />
-                                <Route path="/bi" element={
-                                    <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Secretário']}>
-                                        <BusinessIntelligence />
-                                    </ProtectedRoute>
-                                } />
                                 <Route path="/historico-anual" element={
                                     <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Secretário']}>
                                         <HistoricoAnual />
+                                    </ProtectedRoute>
+                                } />
+                                <Route path="/historico-anual/imprimir" element={
+                                    <ProtectedRoute user={userProfile} allowedRoles={['Admin', 'Administrador', 'administrador', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Secretário']}>
+                                        <RelatorioAnualPrint />
                                     </ProtectedRoute>
                                 } />
                                 <Route path="/busca" element={

@@ -8,7 +8,6 @@ import { useTenant } from '../contexts/TenantContext';
  */
 const getModuleForPath = (pathname) => {
     if (pathname === '/') return 'dashboard';
-    if (pathname.startsWith('/bi')) return 'bi';
     if (pathname.startsWith('/ocorrencias')) return 'ocorrencias';
     if (pathname.startsWith('/legado/oficios') || pathname.startsWith('/oficios')) return 'oficios';
     if (pathname.startsWith('/legado')) return 'legado';

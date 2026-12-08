@@ -132,11 +132,11 @@ const HistoricoAnual = () => {
                         </button>
 
                         <button
-                            onClick={() => window.print()}
+                            onClick={() => navigate(`/historico-anual/imprimir?ano=${selectedFocusYear}`)}
                             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 dark:bg-slate-600 hover:bg-slate-900 text-white transition-colors"
                         >
                             <Printer size={14} />
-                            Imprimir
+                            Imprimir Relatório
                         </button>
                     </div>
                 </div>

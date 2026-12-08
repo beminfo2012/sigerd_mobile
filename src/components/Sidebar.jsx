@@ -135,13 +135,6 @@ const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP
             roles: AGENT_ROLES
         },
         {
-            label: 'Business Intelligence',
-            icon: Activity,
-            path: '/bi',
-            moduleId: 'bi',
-            roles: AGENT_ROLES
-        },
-        {
             label: 'GeoRescue',
             icon: Map,
             path: '/georescue',
@@ -230,7 +223,6 @@ const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP
             label: 'Histórico Anual',
             icon: BarChart3,
             path: '/historico-anual',
-            moduleId: 'bi',
             roles: ['Admin', 'Administrador', 'administrador', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Secretário']
         },
         {

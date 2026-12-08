@@ -242,7 +242,8 @@ const OcorrenciasDashboard = () => {
         });
     };
 
-    const exercicioRecords = filterRecordsByExercicio(records, exercicio, 'ocorrencias', { includeCrossYearActive: true });
+    const [includeCrossYear, setIncludeCrossYear] = useState(false);
+    const exercicioRecords = filterRecordsByExercicio(records, exercicio, 'ocorrencias', { includeCrossYearActive: includeCrossYear });
     const filtered = filterByPeriod(exercicioRecords, startDate, endDate).filter(r => {
         const search = searchTerm.toLowerCase();
         if (!search) return true;

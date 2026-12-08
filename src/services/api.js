@@ -234,7 +234,7 @@ export const api = {
                 oMap.set(key, o);
             });
             const allOcorrenciasRaw = Array.from(oMap.values());
-            const allOcorrencias = filterRecordsByExercicio(allOcorrenciasRaw, activeExercicio, 'ocorrencias', { includeCrossYearActive: true });
+            const allOcorrencias = filterRecordsByExercicio(allOcorrenciasRaw, activeExercicio, 'ocorrencias');
 
             // 4. Process Interdicoes (Filter out desinterdições to count ONLY active interdictions)
             const iData = remoteInterdicoes.data || [];
@@ -275,7 +275,7 @@ export const api = {
                 });
                 return !hasTotalDesint;
             });
-            const allInterdicoes = filterRecordsByExercicio(allInterdicoesActive, activeExercicio, 'interdicoes', { includeCrossYearActive: true });
+            const allInterdicoes = filterRecordsByExercicio(allInterdicoesActive, activeExercicio, 'interdicoes');
 
             // 5. INMET (fetch local with production fallback and database fallback)
             let inmetAlerts = [];

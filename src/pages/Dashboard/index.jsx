@@ -17,7 +17,6 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import HeatmapLayer from '../../components/HeatmapLayer'
 import OrthofotsLayer from '../../components/OrthofotsLayer'
-import { BILinkFooter } from '../../components/dashboard/BILinkFooter'
 import { APP_VERSION } from '../../version'
 import { getActiveTenantSync, DEFAULT_TENANT_ID, resolveTenantCenter } from '../../services/tenantService'
 import { useTenant } from '../../contexts/TenantContext'
@@ -3308,8 +3307,7 @@ const Dashboard = () => {
             const initialAllO = filterRecordsByExercicio(
                 deduplicate(localOcorrencias || []),
                 exercicio,
-                'ocorrencias',
-                { includeCrossYearActive: true }
+                'ocorrencias'
             );
 
             // Extract interdicoes from vistorias AND combine with local interdicoes table (Filtering out desinterditadas)
@@ -3321,7 +3319,7 @@ const Dashboard = () => {
                 const statusStr = String(i.status || i.status_interdicao || i.situacao || i.tipo_documento || '').toLowerCase();
                 return !(statusStr.includes('desinterdit') || statusStr.includes('liberad') || statusStr.includes('revogad') || statusStr === 'cancelada' || statusStr === 'excluido');
             });
-            const initialAllI = filterRecordsByExercicio(initialAllIRaw, exercicio, 'interdicoes', { includeCrossYearActive: true });
+            const initialAllI = filterRecordsByExercicio(initialAllIRaw, exercicio, 'interdicoes');
 
             const vProcessed = processLocations(initialAllV, 'v');
             const oProcessed = processLocations(initialAllO, 'o');

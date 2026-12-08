@@ -305,7 +305,8 @@ const InterdicaoList = ({ onNew, onEdit, onDesinterdicao, onEditDesinterdicao })
         }
     }
 
-    const exercicioInterdicoes = filterRecordsByExercicio(interdicoes, exercicio, 'interdicoes', { includeCrossYearActive: true })
+    const [includeCrossYear, setIncludeCrossYear] = useState(false)
+    const exercicioInterdicoes = filterRecordsByExercicio(interdicoes, exercicio, 'interdicoes', { includeCrossYearActive: includeCrossYear })
     const neighborhoods = [...new Set(exercicioInterdicoes.map(v => v.bairro).filter(Boolean))].sort()
 
     const filteredInterdicoes = exercicioInterdicoes.filter(v => {
