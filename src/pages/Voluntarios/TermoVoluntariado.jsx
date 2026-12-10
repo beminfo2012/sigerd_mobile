@@ -5,13 +5,17 @@ import { supabase } from '../../services/supabase';
 import { getVoluntarioById } from '../../services/voluntariosService';
 import { useToast } from '../../components/ToastNotification';
 import SignaturePadComp from '../../components/SignaturePad';
-import { resolveTenantLogos } from '../../utils/reportLogos';
+import { resolveTenantLogos, resolveTenantHeaderInfo } from '../../utils/reportLogos';
 import ReportLogo from '../../components/ReportLogo';
+import { useTenant } from '../../contexts/TenantContext';
 
 const TermoVoluntariado = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const { toast } = useToast();
+    const { tenant } = useTenant();
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos(tenant);
+    const { prefeituraTitulo, orgaoNome, orgaoSigla, municipioUf } = resolveTenantHeaderInfo(tenant);
 
     const [voluntario, setVoluntario] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -156,14 +160,14 @@ const TermoVoluntariado = () => {
                         <header className="flex flex-col items-center mb-10 border-b-4 border-[#2a5299] pb-6">
                             <div className="w-full flex justify-between items-center mb-6 px-4">
                                 <div className="w-[100px] flex items-center justify-center">
-                                    <ReportLogo slot="defesa" src={resolveTenantLogos().logoDefesaCivilUrl} className="h-[85px] w-auto object-contain" />
+                                    <ReportLogo slot="defesa" src={logoDefesaCivilUrl} className="h-[85px] w-auto object-contain" />
                                 </div>
                                 <div className="text-center flex-1 px-4">
-                                    <h3 className="text-slate-900 font-extrabold text-sm uppercase leading-tight">PREFEITURA MUNICIPAL DE<br />SANTA MARIA DE JETIBÁ</h3>
-                                    <p className="text-slate-600 text-[10px] uppercase font-bold tracking-widest mt-1">COORDENADORIA MUNICIPAL DE PROTEÇÃO E DEFESA CIVIL</p>
+                                    <h3 className="text-slate-900 font-extrabold text-sm uppercase leading-tight">{prefeituraTitulo}</h3>
+                                    <p className="text-slate-600 text-[10px] uppercase font-bold tracking-widest mt-1">{orgaoNome}</p>
                                 </div>
                                 <div className="w-[100px] flex items-center justify-center text-right">
-                                    <ReportLogo slot="municipio" src={resolveTenantLogos().logoMunicipioUrl} className="h-[85px] w-auto object-contain" />
+                                    <ReportLogo slot="municipio" src={logoMunicipioUrl} className="h-[85px] w-auto object-contain" />
                                 </div>
                             </div>
                             <h1 className="text-2xl font-black text-[#2a5299] uppercase tracking-wide text-center mt-2">Termo de Adesão ao Serviço Voluntário</h1>
@@ -173,7 +177,7 @@ const TermoVoluntariado = () => {
                         {/* Corpo do Termo */}
                         <div className="space-y-6 text-[13px] text-slate-800 leading-relaxed text-justify px-4">
                             <p>
-                                Pelo presente instrumento, a <strong>Prefeitura Municipal de Santa Maria de Jetibá</strong>, através da <strong>Coordenadoria Municipal de Proteção e Defesa Civil (COMPDEC)</strong>, doravante denominada <strong>ENTIDADE</strong>, e o(a) Sr(a). <strong>{voluntario.nome_completo}</strong>, brasileiro(a), portador(a) do CPF nº <strong>{voluntario.cpf || 'Não informado'}</strong>{voluntario.data_nascimento && <>, nascido(a) em <strong>{new Date(voluntario.data_nascimento).toLocaleDateString('pt-BR', {timeZone: 'UTC'})}</strong></>}, residente e domiciliado(a) no endereço <strong>{voluntario.endereco || 'Não informado'}</strong>, bairro <strong>{voluntario.bairro || 'Não informado'}</strong>, telefone de contato <strong>{voluntario.telefone || 'Não informado'}</strong>{voluntario.contato_emergencia && <>, contato de emergência: <strong>{voluntario.contato_emergencia}</strong></>}, doravante denominado(a) <strong>VOLUNTÁRIO(A)</strong>, celebram o presente TERMO DE ADESÃO AO SERVIÇO VOLUNTÁRIO, conforme as cláusulas e condições seguintes:
+                                Pelo presente instrumento, a <strong>{prefeituraTitulo}</strong>, através da <strong>{orgaoNome} ({orgaoSigla})</strong>, doravante denominada <strong>ENTIDADE</strong>, e o(a) Sr(a). <strong>{voluntario.nome_completo}</strong>, brasileiro(a), portador(a) do CPF nº <strong>{voluntario.cpf || 'Não informado'}</strong>{voluntario.data_nascimento && <>, nascido(a) em <strong>{new Date(voluntario.data_nascimento).toLocaleDateString('pt-BR', {timeZone: 'UTC'})}</strong></>}, residente e domiciliado(a) no endereço <strong>{voluntario.endereco || 'Não informado'}</strong>, bairro <strong>{voluntario.bairro || 'Não informado'}</strong>, telefone de contato <strong>{voluntario.telefone || 'Não informado'}</strong>{voluntario.contato_emergencia && <>, contato de emergência: <strong>{voluntario.contato_emergencia}</strong></>}, doravante denominado(a) <strong>VOLUNTÁRIO(A)</strong>, celebram o presente TERMO DE ADESÃO AO SERVIÇO VOLUNTÁRIO, conforme as cláusulas e condições seguintes:
                             </p>
 
                             <div className="space-y-4 pl-4 text-[13px]">
@@ -195,7 +199,7 @@ const TermoVoluntariado = () => {
                             </div>
 
                             <p className="mt-12 text-center pt-8 text-[14px]">
-                                Santa Maria de Jetibá - ES, {new Date(voluntario.created_at).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}.
+                                {municipioUf}, {new Date(voluntario.created_at).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}.
                             </p>
                         </div>
 

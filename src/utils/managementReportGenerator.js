@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { resolveTenantLogos } from './reportLogos';
+import { resolveTenantLogos, resolveTenantHeaderInfo } from './reportLogos';
 
 export const generateManagementReport = async (stats, timeframe, userProfile) => {
     console.log("Iniciando geração de relatório...", { stats, timeframe });
@@ -45,9 +45,10 @@ export const generateManagementReport = async (stats, timeframe, userProfile) =>
             doc.setFontSize(22);
             doc.text('BALANÇO DE GESTÃO ESTRATÉGICA', 105, 20, { align: 'center' });
 
+            const { municipioUf, orgaoNome } = resolveTenantHeaderInfo();
             doc.setFontSize(10);
             doc.setFont('helvetica', 'normal');
-            doc.text(`DEFESA CIVIL MUNICIPAL - SANTA MARIA DE JETIBÁ / ES`, 115, 30, { align: 'center' });
+            doc.text(`${orgaoNome.toUpperCase()} - ${municipioUf.toUpperCase()}`, 115, 30, { align: 'center' });
             doc.text(`SISTEMA SIGERD MOBILE - RELATÓRIO EXECUTIVO ESTRATÉGICO`, 115, 35, { align: 'center' });
         };
 

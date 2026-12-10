@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import * as pdfjsLib from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { resolveTenantLogos, buildHtmlLogoTag } from './reportLogos';
+import { resolveTenantLogos, buildHtmlLogoTag, resolveTenantHeaderInfo } from './reportLogos';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -56,6 +56,7 @@ export const generateDespachoPDF = async (despachoData) => {
     };
 
     const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
+    const { prefeituraTitulo, orgaoNome, municipioNome } = resolveTenantHeaderInfo();
     let [logoDefesaCivilStr, logoSigerdStr] = await Promise.all([
         logoDefesaCivilUrl ? urlToBase64(logoDefesaCivilUrl) : Promise.resolve(null),
         logoMunicipioUrl ? urlToBase64(logoMunicipioUrl) : Promise.resolve(null)
@@ -91,7 +92,7 @@ export const generateDespachoPDF = async (despachoData) => {
         const day = d.getDate();
         const month = monthNames[d.getMonth()];
         const year = d.getFullYear();
-        return `Santa Maria de Jetibá, ${day} de ${month} de ${year}.`;
+        return `${municipioNome}, ${day} de ${month} de ${year}.`;
     };
 
     const destinatariosList = Array.isArray(despachoData.destino) 
@@ -107,8 +108,8 @@ export const generateDespachoPDF = async (despachoData) => {
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                 <div style="width: 100px;">${buildHtmlLogoTag(logoDefesaCivilStr, 'defesa', 'height: 70px; object-fit: contain;')}</div>
                 <div style="flex: 1; text-align: center; padding: 0 10px;">
-                    <h1 style="margin: 0; font-size: 16px; color: #0f172a; text-transform: uppercase; font-weight: 800; line-height: 1.2; letter-spacing: 0.5px;">PREFEITURA MUNICIPAL DE<br/>SANTA MARIA DE JETIBÁ</h1>
-                    <h2 style="margin: 4px 0 0 0; font-size: 11px; color: #334155; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">COORDENADORIA MUNICIPAL DE PROTEÇÃO E DEFESA CIVIL</h2>
+                    <h1 style="margin: 0; font-size: 16px; color: #0f172a; text-transform: uppercase; font-weight: 800; line-height: 1.2; letter-spacing: 0.5px;">${prefeituraTitulo}</h1>
+                    <h2 style="margin: 4px 0 0 0; font-size: 11px; color: #334155; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">${orgaoNome}</h2>
                 </div>
                 <div style="width: 100px; text-align: right;">${buildHtmlLogoTag(logoSigerdStr, 'municipio', 'height: 70px; object-fit: contain;')}</div>
             </div>

@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { resolveTenantLogos, buildHtmlLogoTag } from '../utils/reportLogos';
+import { resolveTenantLogos, buildHtmlLogoTag, resolveTenantHeaderInfo } from '../utils/reportLogos';
 
 export const generateShelterReport = async (shelters, donations, occupants) => {
     // 1. Prepare Data
@@ -28,6 +28,7 @@ export const generateShelterReport = async (shelters, donations, occupants) => {
     const formatDate = () => new Date().toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'medium' });
 
     const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
+    const { municipioUf, orgaoNome } = resolveTenantHeaderInfo();
     // 3. Build HTML Structure
     const htmlContent = `
         <div style="font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; background: white; padding: 40px;">
@@ -39,7 +40,7 @@ export const generateShelterReport = async (shelters, donations, occupants) => {
                     <div>
                         <h1 style="margin: 0; font-size: 24px; color: #2a5299; text-transform: uppercase; font-weight: 900;">Relatório de Abrigos</h1>
                         <p style="margin: 5px 0 0; font-size: 14px; color: #64748b; font-weight: bold;">Gestão de ASSIST. HUMANITÁRIA</p>
-                        <p style="margin: 2px 0 0; font-size: 12px; color: #94a3b8;">Defesa Civil de Santa Maria de Jetibá - ES</p>
+                        <p style="margin: 2px 0 0; font-size: 12px; color: #94a3b8;">${orgaoNome} — ${municipioUf}</p>
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 15px;">

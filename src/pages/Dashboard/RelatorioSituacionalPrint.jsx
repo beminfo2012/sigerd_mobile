@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useContext } from 'react';
 import { Printer, X, FileText, Activity, ZoomIn, ZoomOut } from 'lucide-react';
 import { UserContext } from '../../App';
-import { resolveTenantLogos } from '../../utils/reportLogos';
+import { resolveTenantLogos, resolveTenantHeaderInfo } from '../../utils/reportLogos';
 import ReportLogo from '../../components/ReportLogo';
-const { logoDefesaCivilUrl: LOGO_DEFESA_CIVIL_SITUACIONAL, logoMunicipioUrl: LOGO_SIGERD_SITUACIONAL } = resolveTenantLogos();
+import { useTenant } from '../../contexts/TenantContext';
 
 const getNivelPerigoColor = (nivel) => {
     const val = String(nivel || '').toUpperCase();
@@ -32,6 +32,9 @@ const formatAlertDate = (dateStr) => {
 
 const RelatorioSituacionalPrint = () => {
     const userProfile = useContext(UserContext);
+    const { tenant } = useTenant();
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos(tenant);
+    const { prefeituraTitulo, orgaoNome, orgaoSigla, municipioUf } = resolveTenantHeaderInfo(tenant);
     const [loading, setLoading] = useState(true);
     const [reportData, setReportData] = useState(null);
     const [zoom, setZoom] = useState(1.0);
@@ -517,14 +520,14 @@ const RelatorioSituacionalPrint = () => {
                         {/* CABEÇALHO */}
                         <header style={{ padding: '0 0 16px', borderBottom: '2px solid var(--navy)', background: 'var(--white)', color: 'var(--text)', position: 'relative' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                                <ReportLogo slot="defesa" src={resolveTenantLogos().logoDefesaCivilUrl} className="logo-dc h-[68px] w-[68px] object-contain" />
+                                <ReportLogo slot="defesa" src={logoDefesaCivilUrl} className="logo-dc h-[68px] w-[68px] object-contain" />
                                 
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', flex: 1, padding: '0 16px' }}>
-                                    <span style={{ fontSize: '12px', fontWeight: 'bold', letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text2)' }}>Prefeitura Municipal de Santa Maria de Jetibá</span>
-                                    <span style={{ fontSize: '13px', fontWeight: '800', letterSpacing: '0.02em', textTransform: 'uppercase', color: 'var(--navy)' }}>Coordenadoria Municipal de Proteção e Defesa Civil</span>
+                                    <span style={{ fontSize: '12px', fontWeight: 'bold', letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text2)' }}>{prefeituraTitulo}</span>
+                                    <span style={{ fontSize: '13px', fontWeight: '800', letterSpacing: '0.02em', textTransform: 'uppercase', color: 'var(--navy)' }}>{orgaoNome}</span>
                                 </div>
 
-                                <ReportLogo slot="municipio" src={resolveTenantLogos().logoMunicipioUrl} className="sigerd-logo h-[60px] max-w-[100px] object-contain" />
+                                <ReportLogo slot="municipio" src={logoMunicipioUrl} className="sigerd-logo h-[60px] max-w-[100px] object-contain" />
                             </div>
 
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', borderTop: '1px solid var(--border)', paddingTop: '10px' }}>
@@ -935,7 +938,7 @@ const RelatorioSituacionalPrint = () => {
                     {/* RODAPÉ OFICIAL */}
                     <footer style={{ borderTop: '1px solid var(--border)', paddingTop: '12px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px', textAlign: 'center', color: 'var(--text3)', fontSize: '9px', marginTop: 'auto' }}>
                         <span>
-                            COMPDEC / SIGERD — Coordenadoria Municipal de Proteção e Defesa Civil de Santa Maria de Jetibá — ES
+                            {orgaoSigla} / SIGERD — {orgaoNome} ({municipioUf})
                         </span>
                         <span style={{ fontFamily: 'IBM Plex Mono, monospace', color: 'var(--text3)' }}>
                             Gerado automaticamente em {emissionDate || '---'} &nbsp;|&nbsp; SIGERD

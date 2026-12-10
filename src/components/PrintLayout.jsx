@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Printer, X, ZoomIn, ZoomOut, RotateCcw, FileText } from 'lucide-react';
-import { resolveTenantLogos } from '../utils/reportLogos';
+import { resolveTenantLogos, resolveTenantHeaderInfo } from '../utils/reportLogos';
 import ReportLogo from './ReportLogo';
 import { useTenant } from '../contexts/TenantContext';
 
@@ -30,8 +30,7 @@ export default function PrintLayout({
     const [zoom, setZoom] = useState(1.0);
     const { tenant } = useTenant();
     const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos(tenant);
-    const municipioNome = (tenant?.nome_curto || tenant?.nome || 'Santa Maria de Jetibá').toUpperCase();
-    const orgaoNome = (tenant?.orgao_nome || 'COORDENADORIA MUNICIPAL DE PROTEÇÃO E DEFESA CIVIL').toUpperCase();
+    const { prefeituraTitulo, orgaoNome } = resolveTenantHeaderInfo(tenant);
 
     const handleZoomIn = () => setZoom(prev => Math.min(1.5, prev + 0.1));
     const handleZoomOut = () => setZoom(prev => Math.max(0.5, prev - 0.1));
@@ -249,7 +248,7 @@ export default function PrintLayout({
                                     <ReportLogo slot="defesa" src={logoDefesaCivilUrl} className="h-[85px] w-auto object-contain" />
                                 </div>
                                 <div className="text-center flex-1 px-4">
-                                    <h3 className="text-slate-900 font-extrabold text-sm uppercase leading-tight">PREFEITURA MUNICIPAL DE<br />{municipioNome}</h3>
+                                    <h3 className="text-slate-900 font-extrabold text-sm uppercase leading-tight">{prefeituraTitulo}</h3>
                                     <p className="text-slate-600 text-[10px] uppercase font-bold tracking-widest mt-1">{orgaoNome}</p>
                                 </div>
                                 <div className="w-[100px] flex items-center justify-center text-right">

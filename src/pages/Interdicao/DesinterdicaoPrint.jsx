@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '../../services/supabase';
-import { resolveTenantLogos } from '../../utils/reportLogos';
+import { resolveTenantLogos, resolveTenantHeaderInfo } from '../../utils/reportLogos';
 import ReportLogo from '../../components/ReportLogo';
+import { useTenant } from '../../contexts/TenantContext';
 import { initDB } from '../../services/db';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
 const DesinterdicaoPrint = () => {
     const { id } = useParams();
+    const { tenant } = useTenant();
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos(tenant);
+    const { prefeituraTitulo, orgaoNome, municipioUf } = resolveTenantHeaderInfo(tenant);
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
 
@@ -123,12 +127,12 @@ const DesinterdicaoPrint = () => {
                     {/* Header */}
                     <header className={`flex flex-col items-center mb-10 border-b-4 pb-6 ${data.tipo_desinterdicao === 'Parcial' ? 'border-orange-500' : 'border-green-600'}`}>
                         <div className="w-full flex justify-between items-center mb-6">
-                            <ReportLogo slot="defesa" src={resolveTenantLogos().logoDefesaCivilUrl} className="h-20 w-auto object-contain" />
+                            <ReportLogo slot="defesa" src={logoDefesaCivilUrl} className="h-20 w-auto object-contain" />
                             <div className="text-center flex-1">
-                                <h3 className="font-black text-sm uppercase">PREFEITURA MUNICIPAL DE<br />SANTA MARIA DE JETIBÁ</h3>
-                                <p className="text-[10px] font-bold uppercase tracking-widest mt-1">COORDENADORIA MUNICIPAL DE PROTEÇÃO E DEFESA CIVIL</p>
+                                <h3 className="font-black text-sm uppercase">{prefeituraTitulo}</h3>
+                                <p className="text-[10px] font-bold uppercase tracking-widest mt-1">{orgaoNome}</p>
                             </div>
-                            <ReportLogo slot="municipio" src={resolveTenantLogos().logoMunicipioUrl} className="h-20 w-auto object-contain" />
+                            <ReportLogo slot="municipio" src={logoMunicipioUrl} className="h-20 w-auto object-contain" />
                         </div>
                         <h1 className={`text-3xl font-black uppercase tracking-tight ${data.tipo_desinterdicao === 'Parcial' ? 'text-orange-700' : 'text-green-700'}`}>Auto de Desinterdição {data.tipo_desinterdicao || ''}</h1>
                         <div className="text-[10px] font-black text-slate-400 bg-slate-50 px-4 py-1.5 rounded-full border border-slate-100 mt-4 uppercase tracking-[2px]">
@@ -262,7 +266,7 @@ const DesinterdicaoPrint = () => {
                                 <p className="text-[8px] font-bold text-slate-500 uppercase">{data.cargo || 'Agente de Defesa Civil'} - Matrícula {data.matricula}</p>
                             </div>
                         </div>
-                        <p className="text-[8px] font-bold text-slate-300 uppercase tracking-[0.2em] mt-10">SIGERD Mobile - Santa Maria de Jetibá / ES</p>
+                        <p className="text-[8px] font-bold text-slate-300 uppercase tracking-[0.2em] mt-10">SIGERD Mobile - {municipioUf}</p>
                     </footer>
                 </div>
             </main>

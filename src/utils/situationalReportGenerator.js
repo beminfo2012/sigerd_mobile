@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { resolveTenantLogos, buildHtmlLogoTag } from './reportLogos';
+import { resolveTenantLogos, buildHtmlLogoTag, resolveTenantHeaderInfo } from './reportLogos';
 
 /**
  * MODv200 - Relatório Situacional Modernizado
@@ -45,6 +45,7 @@ export const generateSituationalReport = async (dashboardData, weatherData, pluv
     const activeWarnings = dashboardData.alerts || [];
 
     const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
+    const { municipioUf } = resolveTenantHeaderInfo();
     const htmlContent = `
         <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
         <div style="font-family: 'Outfit', sans-serif; color: #1e293b; background: white; padding: 0; margin: 0; width: 840px; box-sizing: border-box;">
@@ -64,7 +65,7 @@ export const generateSituationalReport = async (dashboardData, weatherData, pluv
             <!-- INFO BAR -->
             <div style="padding: 25px 40px; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: flex-start;">
                 <div style="max-width: 60%;">
-                    <div style="font-size: 16px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">Município: <span style="font-weight: 500;">Santa Maria de Jetibá - ES</span></div>
+                    <div style="font-size: 16px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">Município: <span style="font-weight: 500;">${municipioUf}</span></div>
                     <div style="font-size: 14px; font-weight: 600; color: #64748b; display: flex; gap: 12px;">
                         <span>Emissão: <strong>${emissionDate}</strong></span>
                         <span style="color: #cbd5e1;">|</span>

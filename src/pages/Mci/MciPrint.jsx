@@ -2,11 +2,15 @@ import React, { useEffect, useState, useContext } from 'react';
 import { Printer, X, Activity, ZoomIn, ZoomOut, CheckCircle2, AlertTriangle, Clock, Wrench } from 'lucide-react';
 import { UserContext } from '../../App';
 
-import { resolveTenantLogos } from '../../utils/reportLogos';
+import { resolveTenantLogos, resolveTenantHeaderInfo } from '../../utils/reportLogos';
 import ReportLogo from '../../components/ReportLogo';
+import { useTenant } from '../../contexts/TenantContext';
 
 const MciPrint = () => {
     const userProfile = useContext(UserContext);
+    const { tenant } = useTenant();
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos(tenant);
+    const { prefeituraTitulo, orgaoNome, municipioUf } = resolveTenantHeaderInfo(tenant);
     const [loading, setLoading] = useState(true);
     const [reportData, setReportData] = useState(null);
     const [zoom, setZoom] = useState(1.0);
@@ -216,14 +220,14 @@ const MciPrint = () => {
                         {/* CABEÇALHO */}
                         <header style={{ padding: '0 0 16px', borderBottom: '2px solid var(--navy)', background: 'var(--white)', color: 'var(--text)', position: 'relative' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                                <ReportLogo slot="defesa" src={resolveTenantLogos().logoDefesaCivilUrl} className="logo-dc h-[68px] w-[68px] object-contain" />
+                                <ReportLogo slot="defesa" src={logoDefesaCivilUrl} className="logo-dc h-[68px] w-[68px] object-contain" />
                                 
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', flex: 1, padding: '0 16px' }}>
-                                    <span style={{ fontSize: '12px', fontWeight: 'bold', letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text2)' }}>Prefeitura Municipal de Santa Maria de Jetibá</span>
-                                    <span style={{ fontSize: '13px', fontWeight: '800', letterSpacing: '0.02em', textTransform: 'uppercase', color: 'var(--navy)' }}>Coordenadoria Municipal de Proteção e Defesa Civil</span>
+                                    <span style={{ fontSize: '12px', fontWeight: 'bold', letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text2)' }}>{prefeituraTitulo}</span>
+                                    <span style={{ fontSize: '13px', fontWeight: '800', letterSpacing: '0.02em', textTransform: 'uppercase', color: 'var(--navy)' }}>{orgaoNome}</span>
                                 </div>
 
-                                <ReportLogo slot="municipio" src={resolveTenantLogos().logoMunicipioUrl} className="sigerd-logo h-[60px] max-w-[100px] object-contain" />
+                                <ReportLogo slot="municipio" src={logoMunicipioUrl} className="sigerd-logo h-[60px] max-w-[100px] object-contain" />
                             </div>
 
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', borderTop: '1px solid var(--border)', paddingTop: '10px' }}>
@@ -362,7 +366,7 @@ const MciPrint = () => {
                     </div>
 
                     <footer className="mt-8" style={{ borderTop: '1px solid var(--border)', paddingTop: '12px', fontSize: '9px', color: 'var(--text3)', textAlign: 'center' }}>
-                        Documento gerado automaticamente pelo Sistema de Gerenciamento de Desastres (SIGERD) - Defesa Civil de Santa Maria de Jetibá - ES.<br/>
+                        Documento gerado automaticamente pelo Sistema de Gerenciamento de Desastres (SIGERD) - {orgaoNome} ({municipioUf}).<br/>
                         Emissão: {dataEmissao} - {userProfile?.full_name}
                     </footer>
                 </div>

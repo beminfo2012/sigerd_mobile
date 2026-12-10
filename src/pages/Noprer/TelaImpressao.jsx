@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '../../services/supabase';
-import { resolveTenantLogos } from '../../utils/reportLogos';
+import { resolveTenantLogos, resolveTenantHeaderInfo } from '../../utils/reportLogos';
 import ReportLogo from '../../components/ReportLogo';
+import { useTenant } from '../../contexts/TenantContext';
 import { FileText, Printer, X, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 
 const TelaImpressao = () => {
     const { id } = useParams();
+    const { tenant } = useTenant();
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos(tenant);
+    const { prefeituraTitulo, orgaoNome } = resolveTenantHeaderInfo(tenant);
     const [noprer, setNoprer] = useState(null);
 
     const [zoom, setZoom] = useState(1.0);
@@ -141,14 +145,14 @@ const TelaImpressao = () => {
                     {/* Cabeçalho */}
                     <div className="flex justify-between items-center border-b-4 border-red-700 pb-4 mb-6">
                         <div className="w-[100px] flex items-center justify-center">
-                            <ReportLogo slot="defesa" src={resolveTenantLogos().logoDefesaCivilUrl} className="h-[85px] w-auto object-contain" />
+                            <ReportLogo slot="defesa" src={logoDefesaCivilUrl} className="h-[85px] w-auto object-contain" />
                         </div>
                         <div className="text-center flex-1 px-4">
-                            <h1 className="text-xl font-black uppercase m-0 leading-tight">Prefeitura Municipal de<br />Santa Maria de Jetibá</h1>
-                            <h2 className="text-sm font-bold uppercase mt-1">Coordenadoria Municipal de Proteção e Defesa Civil</h2>
+                            <h1 className="text-xl font-black uppercase m-0 leading-tight">{prefeituraTitulo}</h1>
+                            <h2 className="text-sm font-bold uppercase mt-1">{orgaoNome}</h2>
                         </div>
                         <div className="w-[100px] flex items-center justify-center">
-                            <ReportLogo slot="municipio" src={resolveTenantLogos().logoMunicipioUrl} className="h-20 w-auto object-contain" />
+                            <ReportLogo slot="municipio" src={logoMunicipioUrl} className="h-20 w-auto object-contain" />
                         </div>
                     </div>
 

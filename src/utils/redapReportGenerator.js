@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { resolveTenantLogos, buildHtmlLogoTag } from './reportLogos';
+import { resolveTenantLogos, buildHtmlLogoTag, resolveTenantHeaderInfo } from './reportLogos';
 
 /**
  * REDAP REPORT GENERATOR - HIGH FIDELITY MULTI-SECRETARIAL MODEL
@@ -47,6 +47,7 @@ export const generateRedapReport = async (options) => {
     };
 
     const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
+    const { prefeituraTitulo, orgaoNome } = resolveTenantHeaderInfo();
     let [logoDefesaCivilStr, logoSigerdStr] = await Promise.all([
         logoDefesaCivilUrl ? urlToBase64(logoDefesaCivilUrl) : Promise.resolve(null),
         logoMunicipioUrl ? urlToBase64(logoMunicipioUrl) : Promise.resolve(null)
@@ -78,8 +79,8 @@ export const generateRedapReport = async (options) => {
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
                 <div style="width: 100px;">${buildHtmlLogoTag(logoDefesaCivilStr, 'defesa', 'height: 75px; object-fit: contain;')}</div>
                 <div style="flex: 1; text-align: center; padding: 0 10px;">
-                    <h1 style="margin: 0; font-size: 16px; text-transform: uppercase; font-weight: 900; color: #1e3a8a; tracking-tight: -0.5px;">ESTADO DO ESPÍRITO SANTO</h1>
-                    <h2 style="margin: 2px 0 0 0; font-size: 14px; color: #334155; font-weight: 800; text-transform: uppercase;">MUNICÍPIO DE SANTA MARIA DE JETIBÁ</h2>
+                    <h1 style="margin: 0; font-size: 16px; text-transform: uppercase; font-weight: 900; color: #1e3a8a; tracking-tight: -0.5px;">${prefeituraTitulo}</h1>
+                    <h2 style="margin: 2px 0 0 0; font-size: 12px; color: #334155; font-weight: 800; text-transform: uppercase;">${orgaoNome}</h2>
                     <h3 style="margin: 5px 0 0 0; font-size: 11px; color: #f97316; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">
                         REDAP - Relatório de Danos e Prejuízos (Multi-Secretarial)
                     </h3>

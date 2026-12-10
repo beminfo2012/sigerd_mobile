@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { resolveTenantLogos } from './reportLogos';
+import { resolveTenantLogos, resolveTenantHeaderInfo } from './reportLogos';
 
 /**
  * Gera o Relatório Consolidado de Ocorrências em PDF conforme o modelo oficial SIGERD:
@@ -100,14 +100,15 @@ export const generateConsolidatedReport = async (occurrences = [], options = 'To
         pdf.setTextColor(...colors.navy);
         pdf.text('RELATÓRIO CONSOLIDADO DE OCORRÊNCIAS', marginX + 22, 17);
 
+        const { municipioUf, orgaoNome, orgaoSigla } = resolveTenantHeaderInfo();
         pdf.setFontSize(9.5);
         pdf.setTextColor(...colors.blue);
-        pdf.text('SANTA MARIA DE JETIBÁ – ES', marginX + 22, 22.5);
+        pdf.text(municipioUf.toUpperCase(), marginX + 22, 22.5);
 
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(8);
         pdf.setTextColor(...colors.muted);
-        pdf.text('Coordenadoria Municipal de Proteção e Defesa Civil • COMPDEC', marginX + 22, 27);
+        pdf.text(`${orgaoNome} • ${orgaoSigla}`, marginX + 22, 27);
 
         pdf.setDrawColor(...colors.navy);
         pdf.setLineWidth(0.7);

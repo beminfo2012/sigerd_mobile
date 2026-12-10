@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { resolveTenantLogos } from '../../utils/reportLogos';
+import { resolveTenantLogos, resolveTenantHeaderInfo } from '../../utils/reportLogos';
 import ReportLogo from '../../components/ReportLogo';
+import { useTenant } from '../../contexts/TenantContext';
 import * as redapService from '../../services/redapService';
 import { FileText, Printer, X, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 
@@ -16,6 +17,9 @@ const SECAO_MAP = {
 
 const RedapPrintSecao = () => {
     const { id, secaoId } = useParams();
+    const { tenant } = useTenant();
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos(tenant);
+    const { prefeituraTitulo, orgaoNome } = resolveTenantHeaderInfo(tenant);
     const [searchParams] = useSearchParams();
     const targetSecretaria = searchParams.get('secretaria');
 
@@ -245,14 +249,14 @@ const RedapPrintSecao = () => {
                         <header className="flex flex-col items-center mb-8 border-b-4 border-orange-500 pb-6">
                             <div className="w-full flex justify-between items-center mb-6 px-4">
                                 <div className="w-[100px] flex items-center justify-center">
-                                    <ReportLogo slot="defesa" src={resolveTenantLogos().logoDefesaCivilUrl} className="h-[80px] w-auto object-contain" />
+                                    <ReportLogo slot="defesa" src={logoDefesaCivilUrl} className="h-[80px] w-auto object-contain" />
                                 </div>
                                 <div className="text-center flex-1 px-4">
-                                    <h1 className="text-slate-900 font-extrabold text-sm uppercase leading-tight">PREFEITURA MUNICIPAL DE<br />SANTA MARIA DE JETIBÁ</h1>
-                                    <p className="text-slate-600 text-[9px] uppercase font-bold tracking-widest mt-1">COORDENADORIA MUNICIPAL DE PROTEÇÃO E DEFESA CIVIL</p>
+                                    <h1 className="text-slate-900 font-extrabold text-sm uppercase leading-tight">{prefeituraTitulo}</h1>
+                                    <p className="text-slate-600 text-[9px] uppercase font-bold tracking-widest mt-1">{orgaoNome}</p>
                                 </div>
                                 <div className="w-[100px] flex items-center justify-center text-right">
-                                    <ReportLogo slot="municipio" src={resolveTenantLogos().logoMunicipioUrl} className="h-[80px] w-auto object-contain" />
+                                    <ReportLogo slot="municipio" src={logoMunicipioUrl} className="h-[80px] w-auto object-contain" />
                                 </div>
                             </div>
                             <h2 className="text-lg font-black text-blue-900 uppercase tracking-wide text-center">Registro de Desastres e Prejuízos (REDAP)</h2>
