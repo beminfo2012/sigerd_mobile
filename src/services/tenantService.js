@@ -559,3 +559,33 @@ export const savePlatformGeneralSettings = async (settingsValue, userId = null) 
     if (error) throw error;
     return data;
 };
+
+export const TENANT_LOGOS_BUCKET = 'tenant_logos';
+
+export const uploadTenantLogo = async (tenantKey, slot, file) => {
+    if (!file) throw new Error('Nenhum arquivo selecionado.');
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
+    if (file.type && !allowedTypes.includes(file.type)) {
+        throw new Error('Formato inválido. Use PNG, JPG, WebP ou SVG.');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        throw new Error('A logo excede o tamanho máximo de 5 MB.');
+    }
+
+    const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+    const safeKey = String(tenantKey || 'novo').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeSlot = slot === 'defesa_civil' ? 'defesa_civil' : 'prefeitura';
+    const path = `${safeKey}/${safeSlot}_${Date.now()}.${ext}`;
+
+    const { error: uploadError } = await supabase.storage
+        .from(TENANT_LOGOS_BUCKET)
+        .upload(path, file, { upsert: true });
+
+    if (uploadError) {
+        console.error('[tenantService] Erro upload logo:', uploadError);
+        throw new Error('Falha ao enviar logo para o bucket tenant_logos. Verifique se a migration foi aplicada.');
+    }
+
+    const { data } = supabase.storage.from(TENANT_LOGOS_BUCKET).getPublicUrl(path);
+    return data?.publicUrl || '';
+};

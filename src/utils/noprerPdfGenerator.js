@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from './reportLogos';
+import { resolveTenantLogos, buildHtmlLogoTag } from './reportLogos';
 
 export const generateNoprerPDF = async (data, options = { autoOpen: true }) => {
     const urlToBase64 = (url) => {
@@ -22,9 +22,10 @@ export const generateNoprerPDF = async (data, options = { autoOpen: true }) => {
         });
     };
 
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
     let [logoDefesaCivilStr, logoSigerdStr] = await Promise.all([
-        urlToBase64(LOGO_DEFESA_CIVIL),
-        urlToBase64(LOGO_SIGERD)
+        logoDefesaCivilUrl ? urlToBase64(logoDefesaCivilUrl) : Promise.resolve(null),
+        logoMunicipioUrl ? urlToBase64(logoMunicipioUrl) : Promise.resolve(null)
     ]);
 
     const num = data.numero ? data.numero.replace(/NOPRER-(\d{4})\.(\d+)/, 'NOPRER - $2/$1') : '---';
@@ -36,12 +37,12 @@ export const generateNoprerPDF = async (data, options = { autoOpen: true }) => {
     const headerHtml = `
         <div style="background-color: #ffffff; border-bottom: 4px solid #b91c1c; padding: 45px 40px 25px 40px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <div style="width: 120px;"><img src="${logoDefesaCivilStr}" style="height: 85px; object-fit: contain;" /></div>
+                <div style="width: 120px;">${buildHtmlLogoTag(logoDefesaCivilStr, 'defesa', 'height: 85px; object-fit: contain;')}</div>
                 <div style="flex: 1; text-align: center; padding: 0 15px;">
                     <h1 style="margin: 0; font-size: 22px; color: #000000; text-transform: uppercase; font-weight: 800; line-height: 1.2;">PREFEITURA MUNICIPAL DE<br/>SANTA MARIA DE JETIBÁ</h1>
                     <h2 style="margin: 8px 0 0 0; font-size: 14px; color: #000000; font-weight: 700; text-transform: uppercase;">COORDENADORIA MUNICIPAL DE PROTEÇÃO E DEFESA CIVIL</h2>
                 </div>
-                <div style="width: 120px; text-align: right;"><img src="${logoSigerdStr}" style="height: 85px; object-fit: contain;" /></div>
+                <div style="width: 120px; text-align: right;">${buildHtmlLogoTag(logoSigerdStr, 'municipio', 'height: 85px; object-fit: contain;')}</div>
             </div>
             <div style="text-align: center;"><h1 style="margin: 0; color: #b91c1c; font-weight: 900; font-size: 19px; text-transform: uppercase; letter-spacing: 1.5px;">NOTIFICAÇÃO PRELIMINAR DE RISCO - NOPRER</h1></div>
         </div>

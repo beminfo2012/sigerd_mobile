@@ -30,6 +30,7 @@ import {
     updateUserTenant,
     getPlatformGeneralSettings,
     savePlatformGeneralSettings,
+    uploadTenantLogo,
 } from '../../services/tenantService';
 
 const EMPTY_TENANT_FORM = {
@@ -111,6 +112,23 @@ const SuperAdminPage = () => {
     const [tenants, setTenants] = useState([]);
     const [tenantSearch, setTenantSearch] = useState('');
     const [tenantModal, setTenantModal] = useState({ open: false, editing: null, form: EMPTY_TENANT_FORM });
+    const [logoUploading, setLogoUploading] = useState({ defesa_civil: false, prefeitura: false });
+
+    const handleLogoFileChange = async (slot, file) => {
+        if (!file) return;
+        setLogoUploading((prev) => ({ ...prev, [slot]: true }));
+        try {
+            const tenantKey = tenantModal.editing?.id || tenantModal.form.slug || 'cliente';
+            const publicUrl = await uploadTenantLogo(tenantKey, slot, file);
+            const field = slot === 'defesa_civil' ? 'logo_defesa_civil_url' : 'logo_prefeitura_url';
+            updateFormField(field, publicUrl);
+            toast.success('Logo enviada', 'Imagem carregada no bucket tenant_logos.');
+        } catch (err) {
+            toast.error('Erro no envio', err?.message || 'Não foi possível enviar a logo.');
+        } finally {
+            setLogoUploading((prev) => ({ ...prev, [slot]: false }));
+        }
+    };
     const [savingTenant, setSavingTenant] = useState(false);
     const [loadingIbgeLimite, setLoadingIbgeLimite] = useState(false);
     const [newAnaStation, setNewAnaStation] = useState({ id: '', name: '', type: 'pluviometric' });
@@ -1283,6 +1301,99 @@ const SuperAdminPage = () => {
                                             placeholder="redap.municipio.es.gov.br"
                                             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold outline-none"
                                         />
+                                    </div>
+
+                                    {/* Logos Oficiais dos Relatórios (Esquerda: Defesa Civil | Direita: Município) */}
+                                    <div className="sm:col-span-6 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 space-y-2.5">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-300">
+                                                1ª Logo (Esquerda): Defesa Civil
+                                            </span>
+                                            {tenantModal.form.logo_defesa_civil_url && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateFormField('logo_defesa_civil_url', '')}
+                                                    className="text-[10px] font-bold text-rose-600 hover:underline flex items-center gap-1"
+                                                >
+                                                    <Trash2 size={11} /> Remover
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-16 h-16 rounded-xl border border-slate-200 dark:border-slate-700 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                                                {tenantModal.form.logo_defesa_civil_url ? (
+                                                    <img src={tenantModal.form.logo_defesa_civil_url} alt="Logo Defesa" className="max-h-14 max-w-14 object-contain" />
+                                                ) : (
+                                                    <span className="text-[9px] font-bold text-slate-400 text-center px-1">(Logo Defesa)</span>
+                                                )}
+                                            </div>
+                                            <div className="flex-1 space-y-1.5">
+                                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer">
+                                                    {logoUploading.defesa_civil ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
+                                                    {logoUploading.defesa_civil ? 'Enviando...' : 'Enviar Logo Defesa'}
+                                                    <input
+                                                        type="file"
+                                                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                                        className="hidden"
+                                                        disabled={logoUploading.defesa_civil}
+                                                        onChange={(e) => handleLogoFileChange('defesa_civil', e.target.files?.[0])}
+                                                    />
+                                                </label>
+                                                <input
+                                                    type="url"
+                                                    value={tenantModal.form.logo_defesa_civil_url}
+                                                    onChange={(e) => updateFormField('logo_defesa_civil_url', e.target.value)}
+                                                    placeholder="Ou cole a URL da logo..."
+                                                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="sm:col-span-6 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 space-y-2.5">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-300">
+                                                2ª Logo (Direita): Município
+                                            </span>
+                                            {tenantModal.form.logo_prefeitura_url && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateFormField('logo_prefeitura_url', '')}
+                                                    className="text-[10px] font-bold text-rose-600 hover:underline flex items-center gap-1"
+                                                >
+                                                    <Trash2 size={11} /> Remover
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-16 h-16 rounded-xl border border-slate-200 dark:border-slate-700 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                                                {tenantModal.form.logo_prefeitura_url ? (
+                                                    <img src={tenantModal.form.logo_prefeitura_url} alt="Logo Município" className="max-h-14 max-w-14 object-contain" />
+                                                ) : (
+                                                    <span className="text-[9px] font-bold text-slate-400 text-center px-1">(Logo Município)</span>
+                                                )}
+                                            </div>
+                                            <div className="flex-1 space-y-1.5">
+                                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer">
+                                                    {logoUploading.prefeitura ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
+                                                    {logoUploading.prefeitura ? 'Enviando...' : 'Enviar Logo Município'}
+                                                    <input
+                                                        type="file"
+                                                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                                        className="hidden"
+                                                        disabled={logoUploading.prefeitura}
+                                                        onChange={(e) => handleLogoFileChange('prefeitura', e.target.files?.[0])}
+                                                    />
+                                                </label>
+                                                <input
+                                                    type="url"
+                                                    value={tenantModal.form.logo_prefeitura_url}
+                                                    onChange={(e) => updateFormField('logo_prefeitura_url', e.target.value)}
+                                                    placeholder="Ou cole a URL da logo..."
+                                                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                                                />
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

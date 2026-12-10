@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import * as pdfjsLib from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from './reportLogos';
+import { resolveTenantLogos, buildHtmlLogoTag } from './reportLogos';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -55,9 +55,10 @@ export const generateDespachoPDF = async (despachoData) => {
         });
     };
 
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
     let [logoDefesaCivilStr, logoSigerdStr] = await Promise.all([
-        urlToBase64(LOGO_DEFESA_CIVIL),
-        urlToBase64(LOGO_SIGERD)
+        logoDefesaCivilUrl ? urlToBase64(logoDefesaCivilUrl) : Promise.resolve(null),
+        logoMunicipioUrl ? urlToBase64(logoMunicipioUrl) : Promise.resolve(null)
     ]);
 
     const anexosLista = Array.isArray(despachoData.anexos) ? despachoData.anexos : [];
@@ -104,12 +105,12 @@ export const generateDespachoPDF = async (despachoData) => {
     const headerHtml = `
         <div class="pdf-block" style="background-color: #ffffff; border-bottom: 3px solid #1e3a8a; padding: 25px 35px 15px 35px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <div style="width: 100px;"><img src="${logoDefesaCivilStr}" style="height: 70px; object-fit: contain;" /></div>
+                <div style="width: 100px;">${buildHtmlLogoTag(logoDefesaCivilStr, 'defesa', 'height: 70px; object-fit: contain;')}</div>
                 <div style="flex: 1; text-align: center; padding: 0 10px;">
                     <h1 style="margin: 0; font-size: 16px; color: #0f172a; text-transform: uppercase; font-weight: 800; line-height: 1.2; letter-spacing: 0.5px;">PREFEITURA MUNICIPAL DE<br/>SANTA MARIA DE JETIBÁ</h1>
                     <h2 style="margin: 4px 0 0 0; font-size: 11px; color: #334155; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">COORDENADORIA MUNICIPAL DE PROTEÇÃO E DEFESA CIVIL</h2>
                 </div>
-                <div style="width: 100px; text-align: right;"><img src="${logoSigerdStr}" style="height: 70px; object-fit: contain;" /></div>
+                <div style="width: 100px; text-align: right;">${buildHtmlLogoTag(logoSigerdStr, 'municipio', 'height: 70px; object-fit: contain;')}</div>
             </div>
             <div style="text-align: center; margin-top: 12px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
                 <h1 style="margin: 0; color: #1e3a8a; font-weight: 900; font-size: 18px; text-transform: uppercase; letter-spacing: 1.2px;">DESPACHO Nº ${despachoNum}</h1>

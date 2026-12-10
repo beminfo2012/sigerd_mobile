@@ -2,8 +2,8 @@ import React, { useEffect, useState, useContext } from 'react';
 import { Printer, X, Activity, ZoomIn, ZoomOut, CheckCircle2, AlertTriangle, Clock, Wrench } from 'lucide-react';
 import { UserContext } from '../../App';
 
-const LOGO_DEFESA_CIVIL = '/logo_defesa_civil.png';
-const LOGO_SIGERD = '/logo_prefeitura.png';
+import { resolveTenantLogos } from '../../utils/reportLogos';
+import ReportLogo from '../../components/ReportLogo';
 
 const MciPrint = () => {
     const userProfile = useContext(UserContext);
@@ -216,14 +216,14 @@ const MciPrint = () => {
                         {/* CABEÇALHO */}
                         <header style={{ padding: '0 0 16px', borderBottom: '2px solid var(--navy)', background: 'var(--white)', color: 'var(--text)', position: 'relative' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                                <img src={LOGO_DEFESA_CIVIL} alt="Defesa Civil" className="logo-dc" style={{ objectFit: 'contain', height: '68px', width: '68px' }} />
+                                <ReportLogo slot="defesa" src={resolveTenantLogos().logoDefesaCivilUrl} className="logo-dc h-[68px] w-[68px] object-contain" />
                                 
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', flex: 1, padding: '0 16px' }}>
                                     <span style={{ fontSize: '12px', fontWeight: 'bold', letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text2)' }}>Prefeitura Municipal de Santa Maria de Jetibá</span>
                                     <span style={{ fontSize: '13px', fontWeight: '800', letterSpacing: '0.02em', textTransform: 'uppercase', color: 'var(--navy)' }}>Coordenadoria Municipal de Proteção e Defesa Civil</span>
                                 </div>
 
-                                <img src={LOGO_SIGERD} alt="SIGERD" className="sigerd-logo" style={{ objectFit: 'contain', height: '60px', maxWidth: '100px' }} />
+                                <ReportLogo slot="municipio" src={resolveTenantLogos().logoMunicipioUrl} className="sigerd-logo h-[60px] max-w-[100px] object-contain" />
                             </div>
 
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', borderTop: '1px solid var(--border)', paddingTop: '10px' }}>

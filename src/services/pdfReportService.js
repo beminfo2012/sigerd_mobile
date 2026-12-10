@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { LOGO_BASE64 } from '../utils/logoBase64';
+import { resolveTenantLogos, buildHtmlLogoTag } from '../utils/reportLogos';
 
 export const generateShelterReport = async (shelters, donations, occupants) => {
     // 1. Prepare Data
@@ -27,6 +27,7 @@ export const generateShelterReport = async (shelters, donations, occupants) => {
     // Helpers
     const formatDate = () => new Date().toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'medium' });
 
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
     // 3. Build HTML Structure
     const htmlContent = `
         <div style="font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; background: white; padding: 40px;">
@@ -34,16 +35,19 @@ export const generateShelterReport = async (shelters, donations, occupants) => {
             <!-- Header -->
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; border-bottom: 2px solid #2a5299; padding-bottom: 20px;">
                 <div style="display: flex; align-items: center; gap: 15px;">
-                    <img src="${LOGO_BASE64}" style="height: 60px; display: block;" />
+                    ${buildHtmlLogoTag(logoDefesaCivilUrl, 'defesa', 'height: 60px; display: block;')}
                     <div>
                         <h1 style="margin: 0; font-size: 24px; color: #2a5299; text-transform: uppercase; font-weight: 900;">Relatório de Abrigos</h1>
                         <p style="margin: 5px 0 0; font-size: 14px; color: #64748b; font-weight: bold;">Gestão de ASSIST. HUMANITÁRIA</p>
                         <p style="margin: 2px 0 0; font-size: 12px; color: #94a3b8;">Defesa Civil de Santa Maria de Jetibá - ES</p>
                     </div>
                 </div>
-                <div style="text-align: right;">
-                    <div style="font-size: 12px; font-weight: bold; color: #94a3b8; text-transform: uppercase;">Emissão</div>
-                    <div style="font-size: 14px; font-weight: 600;">${formatDate()}</div>
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <div style="text-align: right;">
+                        <div style="font-size: 12px; font-weight: bold; color: #94a3b8; text-transform: uppercase;">Emissão</div>
+                        <div style="font-size: 14px; font-weight: 600;">${formatDate()}</div>
+                    </div>
+                    ${buildHtmlLogoTag(logoMunicipioUrl, 'municipio', 'height: 60px; display: block;')}
                 </div>
             </div>
 

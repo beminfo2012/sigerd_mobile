@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from '../../utils/reportLogos.js';
+import { resolveTenantLogos } from '../../utils/reportLogos.js';
 
 function formatBRL(val) {
     const num = Number(val || 0);
@@ -26,9 +26,21 @@ export function gerarMemoriaCalculoPDF({ valoracao, memoria, municipioNome = 'Mu
     doc.setFillColor(18, 46, 101);
     doc.rect(0, 0, pageWidth, 26, 'F');
 
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'bold');
     try {
-        if (LOGO_DEFESA_CIVIL) doc.addImage(LOGO_DEFESA_CIVIL, 'PNG', 12, 4, 18, 18);
-        if (LOGO_SIGERD) doc.addImage(LOGO_SIGERD, 'PNG', pageWidth - 30, 4, 18, 18);
+        if (logoDefesaCivilUrl) {
+            doc.addImage(logoDefesaCivilUrl, 'PNG', 12, 4, 18, 18);
+        } else {
+            doc.text('(Logo Defesa)', 12, 14);
+        }
+        if (logoMunicipioUrl) {
+            doc.addImage(logoMunicipioUrl, 'PNG', pageWidth - 30, 4, 18, 18);
+        } else {
+            doc.text('(Logo Município)', pageWidth - 12, 14, { align: 'right' });
+        }
     } catch {
         // Ignora erro de imagem em ambiente headless/teste
     }

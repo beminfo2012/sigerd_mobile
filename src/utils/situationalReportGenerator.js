@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { LOGO_BASE64 } from './logoBase64';
+import { resolveTenantLogos, buildHtmlLogoTag } from './reportLogos';
 
 /**
  * MODv200 - Relatório Situacional Modernizado
@@ -44,6 +44,7 @@ export const generateSituationalReport = async (dashboardData, weatherData, pluv
     // Get Active Warnings (INMET) - Simulated or from dashboardData.alerts
     const activeWarnings = dashboardData.alerts || [];
 
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
     const htmlContent = `
         <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
         <div style="font-family: 'Outfit', sans-serif; color: #1e293b; background: white; padding: 0; margin: 0; width: 840px; box-sizing: border-box;">
@@ -51,11 +52,12 @@ export const generateSituationalReport = async (dashboardData, weatherData, pluv
             <!-- HEADER -->
             <div style="background: #0f172a; color: white; padding: 40px 40px 30px; border-bottom: 8px solid #2a5299;">
                 <div style="display: flex; align-items: center; gap: 24px;">
-                    <img src="${LOGO_BASE64}" style="height: 70px; display: block;" />
+                    ${buildHtmlLogoTag(logoDefesaCivilUrl, 'defesa', 'height: 70px; display: block;')}
                     <div style="flex: 1;">
                         <h1 style="margin: 0; font-size: 28px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase;">Relatório Situacional - Defesa Civil</h1>
                         <p style="margin: 4px 0 0; font-size: 16px; font-weight: 500; opacity: 0.8; letter-spacing: 0.5px;">Centro de Monitoramento Municipal</p>
                     </div>
+                    ${buildHtmlLogoTag(logoMunicipioUrl, 'municipio', 'height: 70px; display: block;')}
                 </div>
             </div>
 

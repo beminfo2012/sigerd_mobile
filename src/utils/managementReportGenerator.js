@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { LOGO_BASE64 } from './logoBase64';
+import { resolveTenantLogos } from './reportLogos';
 
 export const generateManagementReport = async (stats, timeframe, userProfile) => {
     console.log("Iniciando geração de relatório...", { stats, timeframe });
@@ -21,9 +21,21 @@ export const generateManagementReport = async (stats, timeframe, userProfile) =>
             doc.setFillColor(...primaryColor);
             doc.rect(0, 0, 210, 45, 'F');
 
-            // Add Logo
+            const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
+            doc.setTextColor(255, 255, 255);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8);
             try {
-                doc.addImage(LOGO_BASE64, 'PNG', 10, 8, 28, 28);
+                if (logoDefesaCivilUrl) {
+                    doc.addImage(logoDefesaCivilUrl, 'PNG', 10, 8, 28, 28);
+                } else {
+                    doc.text('(Logo Defesa)', 10, 22);
+                }
+                if (logoMunicipioUrl) {
+                    doc.addImage(logoMunicipioUrl, 'PNG', 172, 8, 28, 28);
+                } else {
+                    doc.text('(Logo Município)', 200, 22, { align: 'right' });
+                }
             } catch (e) {
                 console.error('Erro ao adicionar logo ao report:', e);
             }

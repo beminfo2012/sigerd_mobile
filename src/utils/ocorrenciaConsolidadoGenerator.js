@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { LOGO_BASE64 } from './logoBase64';
+import { resolveTenantLogos } from './reportLogos';
 
 /**
  * Gera o Relatório Consolidado de Ocorrências em PDF conforme o modelo oficial SIGERD:
@@ -76,8 +76,21 @@ export const generateConsolidatedReport = async (occurrences = [], options = 'To
         };
 
         // --- CABEÇALHO (PÁGINA 1) ---
+        const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(7.5);
+        pdf.setTextColor(...colors.muted);
         try {
-            pdf.addImage(LOGO_BASE64, 'PNG', marginX, 10, 18, 18);
+            if (logoDefesaCivilUrl) {
+                pdf.addImage(logoDefesaCivilUrl, 'PNG', marginX, 10, 18, 18);
+            } else {
+                pdf.text('(Logo Defesa)', marginX, 19);
+            }
+            if (logoMunicipioUrl) {
+                pdf.addImage(logoMunicipioUrl, 'PNG', pageWidth - marginX - 18, 10, 18, 18);
+            } else {
+                pdf.text('(Logo Município)', pageWidth - marginX, 19, { align: 'right' });
+            }
         } catch (e) {
             console.warn('Logo não carregado no PDF:', e);
         }

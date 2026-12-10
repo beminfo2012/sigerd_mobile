@@ -5,7 +5,8 @@ import { supabase } from '../../services/supabase';
 import { getVoluntarioById } from '../../services/voluntariosService';
 import { useToast } from '../../components/ToastNotification';
 import SignaturePadComp from '../../components/SignaturePad';
-import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from '../../utils/reportLogos';
+import { resolveTenantLogos } from '../../utils/reportLogos';
+import ReportLogo from '../../components/ReportLogo';
 
 const TermoVoluntariado = () => {
     const { id } = useParams();
@@ -155,14 +156,14 @@ const TermoVoluntariado = () => {
                         <header className="flex flex-col items-center mb-10 border-b-4 border-[#2a5299] pb-6">
                             <div className="w-full flex justify-between items-center mb-6 px-4">
                                 <div className="w-[100px] flex items-center justify-center">
-                                    <img src={LOGO_DEFESA_CIVIL} alt="Defesa Civil" className="h-[85px] w-auto object-contain" />
+                                    <ReportLogo slot="defesa" src={resolveTenantLogos().logoDefesaCivilUrl} className="h-[85px] w-auto object-contain" />
                                 </div>
                                 <div className="text-center flex-1 px-4">
                                     <h3 className="text-slate-900 font-extrabold text-sm uppercase leading-tight">PREFEITURA MUNICIPAL DE<br />SANTA MARIA DE JETIBÁ</h3>
                                     <p className="text-slate-600 text-[10px] uppercase font-bold tracking-widest mt-1">COORDENADORIA MUNICIPAL DE PROTEÇÃO E DEFESA CIVIL</p>
                                 </div>
                                 <div className="w-[100px] flex items-center justify-center text-right">
-                                    <img src={LOGO_SIGERD} alt="Defesa Civil Nacional" className="h-[85px] w-auto object-contain" />
+                                    <ReportLogo slot="municipio" src={resolveTenantLogos().logoMunicipioUrl} className="h-[85px] w-auto object-contain" />
                                 </div>
                             </div>
                             <h1 className="text-2xl font-black text-[#2a5299] uppercase tracking-wide text-center mt-2">Termo de Adesão ao Serviço Voluntário</h1>

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '../../services/supabase';
-import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from '../../utils/reportLogos';
+import { resolveTenantLogos } from '../../utils/reportLogos';
+import ReportLogo from '../../components/ReportLogo';
 import { FileText, Printer, X, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 
 const TelaImpressao = () => {
@@ -140,13 +141,15 @@ const TelaImpressao = () => {
                     {/* Cabeçalho */}
                     <div className="flex justify-between items-center border-b-4 border-red-700 pb-4 mb-6">
                         <div className="w-[100px] flex items-center justify-center">
-                            <img src={LOGO_DEFESA_CIVIL} alt="Defesa Civil" className="h-[85px] w-auto object-contain" />
+                            <ReportLogo slot="defesa" src={resolveTenantLogos().logoDefesaCivilUrl} className="h-[85px] w-auto object-contain" />
                         </div>
                         <div className="text-center flex-1 px-4">
                             <h1 className="text-xl font-black uppercase m-0 leading-tight">Prefeitura Municipal de<br />Santa Maria de Jetibá</h1>
                             <h2 className="text-sm font-bold uppercase mt-1">Coordenadoria Municipal de Proteção e Defesa Civil</h2>
                         </div>
-                        <img src={LOGO_SIGERD} alt="SIGERD" className="h-20 object-contain" />
+                        <div className="w-[100px] flex items-center justify-center">
+                            <ReportLogo slot="municipio" src={resolveTenantLogos().logoMunicipioUrl} className="h-20 w-auto object-contain" />
+                        </div>
                     </div>
 
                     <div className="text-center mb-8">

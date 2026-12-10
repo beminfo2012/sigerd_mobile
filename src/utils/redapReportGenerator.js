@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from './reportLogos';
+import { resolveTenantLogos, buildHtmlLogoTag } from './reportLogos';
 
 /**
  * REDAP REPORT GENERATOR - HIGH FIDELITY MULTI-SECRETARIAL MODEL
@@ -46,9 +46,10 @@ export const generateRedapReport = async (options) => {
         });
     };
 
+    const { logoDefesaCivilUrl, logoMunicipioUrl } = resolveTenantLogos();
     let [logoDefesaCivilStr, logoSigerdStr] = await Promise.all([
-        urlToBase64(LOGO_DEFESA_CIVIL),
-        urlToBase64(LOGO_SIGERD)
+        logoDefesaCivilUrl ? urlToBase64(logoDefesaCivilUrl) : Promise.resolve(null),
+        logoMunicipioUrl ? urlToBase64(logoMunicipioUrl) : Promise.resolve(null)
     ]);
 
     const filename = `REDAP_OFICIAL_${event.id_sigerd || 'PENDENTE'}_${new Date().getTime()}.pdf`;
@@ -75,7 +76,7 @@ export const generateRedapReport = async (options) => {
     const headerHtml = `
         <div style="border-bottom: 4px solid #f97316; padding-bottom: 15px; margin-bottom: 20px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                <div style="width: 100px;"><img src="${logoDefesaCivilStr}" style="height: 75px; object-fit: contain;" /></div>
+                <div style="width: 100px;">${buildHtmlLogoTag(logoDefesaCivilStr, 'defesa', 'height: 75px; object-fit: contain;')}</div>
                 <div style="flex: 1; text-align: center; padding: 0 10px;">
                     <h1 style="margin: 0; font-size: 16px; text-transform: uppercase; font-weight: 900; color: #1e3a8a; tracking-tight: -0.5px;">ESTADO DO ESPÍRITO SANTO</h1>
                     <h2 style="margin: 2px 0 0 0; font-size: 14px; color: #334155; font-weight: 800; text-transform: uppercase;">MUNICÍPIO DE SANTA MARIA DE JETIBÁ</h2>
@@ -83,7 +84,7 @@ export const generateRedapReport = async (options) => {
                         REDAP - Relatório de Danos e Prejuízos (Multi-Secretarial)
                     </h3>
                 </div>
-                <div style="width: 100px; text-align: right;"><img src="${logoSigerdStr}" style="height: 75px; object-fit: contain;" /></div>
+                <div style="width: 100px; text-align: right;">${buildHtmlLogoTag(logoSigerdStr, 'municipio', 'height: 75px; object-fit: contain;')}</div>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: 9px; font-weight: 800; color: #475569; background: #f1f5f9; padding: 6px 12px; border-radius: 6px;">
                 <div>CÓDIGO SIGERD: ${event.id_sigerd || 'REDAP-PENDENTE'}</div>
