@@ -7,6 +7,7 @@ import {
 import { UserContext } from '../../App';
 import * as redapService from '../../services/redapService';
 import * as redapV3 from '../../services/redapV3Service';
+import { buscarValoracoesParaRedap, consolidarValoracoesRedap } from '../../services/redap/integracoes/refprecos/refprecosAdapter';
 import {
     REDAP_REPORT_STATUS,
     SECRETARIA_CATALOG,
@@ -33,21 +34,24 @@ const RedapEventPanel = () => {
     const [prazoEnvio, setPrazoEnvio] = useState('');
     const [distributing, setDistributing] = useState(false);
     const [exporting, setExporting] = useState(false);
+    const [refprecosInfo, setRefprecosInfo] = useState(null);
 
     const loadData = async () => {
         setLoading(true);
         try {
-            const [events, reps, userSecKeys, models] = await Promise.all([
+            const [events, reps, userSecKeys, models, refRes] = await Promise.all([
                 redapService.getActiveEvents(),
                 redapV3.getRelatoriosByEvento(targetEventoId),
                 redapV3.getUserSecretariaKeys(user),
                 redapV3.listRedapModels(),
+                buscarValoracoesParaRedap({ tenantId: user?.tenant_id, eventoId: targetEventoId }),
             ]);
             const found = (events || []).find(e => e.id === targetEventoId);
             setEvent(found || null);
             setRelatorios(reps || []);
             setAllowedSecretarias(userSecKeys || []);
             setSecretariaCatalog(redapV3.getDynamicSecretariaCatalog(models));
+            setRefprecosInfo(refRes || null);
         } catch (err) {
             console.error(err);
             toast.error('Erro', 'Não foi possível carregar o painel do evento.');
@@ -129,6 +133,12 @@ const RedapEventPanel = () => {
                     'Despesa Atuacao', d._origem.secretaria_nome, d._origem.status, d.fonte, d.tipo_despesa,
                     '', '', '', d.valor ?? 0, '', (d.descricao || '').replace(/[\r\n;]+/g, ' '),
                 ]),
+                ...(refprecosInfo?.valoracoes || [])
+                    .filter(v => v.status_ciclo !== 'revogada' && (includePreview || (v.status_ciclo === 'validada' && v.maturidade === 'validado')))
+                    .map(v => [
+                        `Valoracao ${v.natureza}`, 'Referenciais/REDAP', `${v.status_ciclo} (${v.maturidade})`, v.composicao_codigo || 'PRELIMINAR', v.descricao || '',
+                        '', '', '', v.valor_total ?? 0, '', (v.documento_comprobatorio || '').replace(/[\r\n;]+/g, ' '),
+                    ]),
             ];
             const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -226,7 +236,7 @@ const RedapEventPanel = () => {
                             <Download size={15} /> CSV (Aprovados)
                         </button>
                         <button
-                            onClick={() => navigate(`/refprecos?origem_sistema=REDAP&origem_tipo=evento&origem_id=${encodeURIComponent(targetEventoId)}&evento_nome=${encodeURIComponent(event?.nome_evento || '')}`)}
+                            onClick={() => navigate(`/refprecos?origem_sistema=REDAP&origem_tipo=evento&origem_id=${encodeURIComponent(targetEventoId)}&evento_nome=${encodeURIComponent(event?.nome_evento || '')}&return_to=${encodeURIComponent(`/redap/eventos/${targetEventoId}`)}`)}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#122e65] hover:bg-[#193d82] text-white text-xs font-black uppercase tracking-wider shadow-sm"
                         >
                             <Calculator size={15} /> Valorar Custos / Danos
@@ -285,6 +295,46 @@ const RedapEventPanel = () => {
                             </div>
                         </div>
                     )}
+                </div>
+            )}
+
+            {/* CONSOLIDADO DE VALORAÇÕES REFERENCIADAS (DANO / PREJ / RESP / DESP) */}
+            {refprecosInfo?.totais && (
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                            <Calculator size={16} className="text-[#122e65]" />
+                            <h2 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                                Consolidado de Custos e Danos Valorados (Referenciais)
+                            </h2>
+                        </div>
+                        {Number(refprecosInfo.totais.RESP?.sobreposicao_abatida || 0) > 0 && (
+                            <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full">
+                                Sobreposição RESP × DESP abatida: R$ {refprecosInfo.totais.RESP.sobreposicao_abatida}
+                            </span>
+                        )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {['DANO', 'PREJ', 'RESP', 'DESP'].map((nat) => {
+                            const b = refprecosInfo.totais[nat] || { validado: '0.00', nao_validado: '0.00', itens_validados: 0, itens_nao_validados: 0 };
+                            return (
+                                <div key={nat} className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[10px] font-black text-slate-500">{nat}</span>
+                                        <span className="text-[10px] font-bold text-emerald-700">{b.itens_validados} validada(s)</span>
+                                    </div>
+                                    <p className="text-base font-black text-slate-900 dark:text-white mt-0.5">
+                                        {formatBRL(Number(b.validado || 0))}
+                                    </p>
+                                    {b.itens_nao_validados > 0 && (
+                                        <p className="text-[10px] text-amber-700 font-semibold">
+                                            Pendente/Preliminar ({b.itens_nao_validados}): {formatBRL(Number(b.nao_validado || 0))}
+                                        </p>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
                 </div>
             )}
 
@@ -471,6 +521,46 @@ const RedapEventPanel = () => {
                                 {distributing ? 'Distribuindo...' : 'Disponibilizar Formulários'}
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* CONSOLIDADO DE VALORAÇÕES REFERENCIADAS (DANO / PREJ / RESP / DESP) */}
+            {refprecosInfo?.totais && (
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                            <Calculator size={16} className="text-[#122e65]" />
+                            <h2 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                                Consolidado de Custos e Danos Valorados (Referenciais)
+                            </h2>
+                        </div>
+                        {Number(refprecosInfo.totais.RESP?.sobreposicao_abatida || 0) > 0 && (
+                            <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full">
+                                Sobreposição RESP × DESP abatida: R$ {refprecosInfo.totais.RESP.sobreposicao_abatida}
+                            </span>
+                        )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {['DANO', 'PREJ', 'RESP', 'DESP'].map((nat) => {
+                            const b = refprecosInfo.totais[nat] || { validado: '0.00', nao_validado: '0.00', itens_validados: 0, itens_nao_validados: 0 };
+                            return (
+                                <div key={nat} className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[10px] font-black text-slate-500">{nat}</span>
+                                        <span className="text-[10px] font-bold text-emerald-700">{b.itens_validados} validada(s)</span>
+                                    </div>
+                                    <p className="text-base font-black text-slate-900 dark:text-white mt-0.5">
+                                        {formatBRL(Number(b.validado || 0))}
+                                    </p>
+                                    {b.itens_nao_validados > 0 && (
+                                        <p className="text-[10px] text-amber-700 font-semibold">
+                                            Pendente/Preliminar ({b.itens_nao_validados}): {formatBRL(Number(b.nao_validado || 0))}
+                                        </p>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
                 </div>
             )}

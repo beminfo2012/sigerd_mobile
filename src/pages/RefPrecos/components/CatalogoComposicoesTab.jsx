@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Copy, ArrowRight, Plus } from 'lucide-react';
-import { listarComposicoes } from '../../../services/refprecos/catalogoService';
+import { listarComposicoes, isComposicaoCalculavel } from '../../../services/refprecos/catalogoService';
 import { copiarEAdaptarComposicao } from '../../../services/refprecos/governancaService';
 import { toast } from '../../../components/ToastNotification';
 
@@ -202,9 +202,10 @@ export default function CatalogoComposicoesTab({ tenantId, userProfile, onUsarEm
                                 </div>
                             )}
 
-                            {!selecionada.calculavel && (
-                                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
-                                    Grupo fora do cálculo automático na versão 1. Use estimativa preliminar na valoração.
+                            {!isComposicaoCalculavel(selecionada).elegivel && (
+                                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 space-y-1">
+                                    <p className="font-bold">Pendência de elegibilidade</p>
+                                    <p>{isComposicaoCalculavel(selecionada).motivo}</p>
                                 </div>
                             )}
 
@@ -219,15 +220,13 @@ export default function CatalogoComposicoesTab({ tenantId, userProfile, onUsarEm
                                         <Copy size={14} /> Copiar e adaptar
                                     </button>
                                 )}
-                                {selecionada.calculavel !== false && (
-                                    <button
-                                        type="button"
-                                        onClick={() => onUsarEmValoracao?.(selecionada)}
-                                        className="flex-1 h-10 px-3 rounded-xl bg-[#122e65] text-white text-xs font-bold hover:bg-[#193d82] flex items-center justify-center gap-1.5"
-                                    >
-                                        Usar em valoração <ArrowRight size={14} />
-                                    </button>
-                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => onUsarEmValoracao?.(selecionada)}
+                                    className="flex-1 h-10 px-3 rounded-xl bg-[#122e65] text-white text-xs font-bold hover:bg-[#193d82] flex items-center justify-center gap-1.5"
+                                >
+                                    {isComposicaoCalculavel(selecionada).elegivel ? 'Usar em valoração' : 'Abrir como preliminar'} <ArrowRight size={14} />
+                                </button>
                             </div>
                         </>
                     ) : (

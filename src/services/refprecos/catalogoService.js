@@ -2,6 +2,35 @@ import { supabase } from '../supabase.js';
 import { registrarAuditoria } from './referenciaisService.js';
 
 /**
+ * Regra única de elegibilidade compartilhada entre Catálogo e Tela de Valoração.
+ */
+export function isComposicaoCalculavel(composicao) {
+    if (!composicao) {
+        return { elegivel: false, motivo: 'Composição não informada.' };
+    }
+    if (composicao.grupo === 'SER' || composicao.calculavel === false || composicao.tipo_calculo === 'nao_calculavel') {
+        return {
+            elegivel: false,
+            motivo: 'Composição fora do cálculo padronizado na v1 (use Estimativa preliminar).',
+        };
+    }
+    if (composicao.situacao && composicao.situacao !== 'ativa') {
+        return {
+            elegivel: false,
+            motivo: `Composição com situação "${composicao.situacao}" (apenas composições ativas são elegíveis para cálculo completo).`,
+        };
+    }
+    const itens = Array.isArray(composicao.itens) ? composicao.itens : [];
+    if (itens.length === 0 && composicao.modo_composicao !== 'recursos_medidos') {
+        return {
+            elegivel: false,
+            motivo: 'Ficha incompleta: sem linhas de insumos configuradas. Utilize Estimativa preliminar ou Recursos medidos.',
+        };
+    }
+    return { elegivel: true, motivo: null };
+}
+
+/**
  * Lista composições ativas (central + municipal visíveis ao tenant).
  */
 export async function listarComposicoes({ grupo = '', escopo = '', situacao = 'ativa', busca = '' } = {}) {

@@ -2,11 +2,12 @@ import React, { useState, useEffect, useContext, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     ArrowLeft, Save, Send, ChevronRight, ChevronLeft, Plus, Trash2,
-    Camera, MapPin, Sparkles, CheckCircle2, AlertTriangle, Lock, Info, Printer
+    Camera, MapPin, Sparkles, CheckCircle2, AlertTriangle, Lock, Info, Printer, Calculator
 } from 'lucide-react';
 import { UserContext } from '../../App';
 import * as redapService from '../../services/redapService';
 import * as redapV3 from '../../services/redapV3Service';
+import { buscarValoracoesParaRedap } from '../../services/redap/integracoes/refprecos/refprecosAdapter';
 import {
     REDAP_REPORT_STATUS,
     SITUACAO_INFORMACAO,
@@ -60,6 +61,26 @@ const RedapReportWizard = () => {
     const [equipes, setEquipes] = useState([]);
     const [recursos, setRecursos] = useState([]);
     const [despesas, setDespesas] = useState([]);
+    const [valoracoesItem, setValoracoesItem] = useState([]);
+
+    const abrirValoracaoItem = ({ tipo, itemId, itemDescricao, natureza, quantidade }) => {
+        const params = new URLSearchParams({
+            origem_sistema: 'REDAP',
+            origem_tipo: 'evento',
+            origem_id: String(event?.id || report?.evento_id || ''),
+            relatorio_id: String(report?.id || ''),
+            item_origem_id: String(itemId || ''),
+            item_origem_tipo: tipo,
+            item_descricao: itemDescricao || '',
+            natureza,
+            evento_nome: event?.nome_evento || '',
+            return_to: window.location.pathname + window.location.search,
+        });
+        if (quantidade !== undefined && quantidade !== null && quantidade !== '') {
+            params.set('quantidade', String(quantidade));
+        }
+        navigate(`/refprecos?${params.toString()}`);
+    };
     const [anexos, setAnexos] = useState([]);
     const [pendencias, setPendencias] = useState([]);
     const [validationErrors, setValidationErrors] = useState([]);
@@ -1125,6 +1146,24 @@ const RedapReportWizard = () => {
                                                     {!isReadOnly && (
                                                         <button
                                                             type="button"
+                                                            onClick={() =>
+                                                                abrirValoracaoItem({
+                                                                    tipo: 'dano',
+                                                                    itemId: d.id,
+                                                                    itemDescricao: d.item || d.descricao || d.categoria,
+                                                                    natureza: 'DANO',
+                                                                    quantidade: d.quantidade_danificada || d.quantidade_destruida || d.quantidade,
+                                                                })
+                                                            }
+                                                            className="px-2.5 py-2 rounded-xl bg-[#122e65] text-white text-[11px] font-bold hover:bg-[#193d82] inline-flex items-center gap-1 shrink-0"
+                                                            title="Valorar este dano no módulo de Referenciais de Preços"
+                                                        >
+                                                            <Calculator size={13} /> Valorar
+                                                        </button>
+                                                    )}
+                                                    {!isReadOnly && (
+                                                        <button
+                                                            type="button"
                                                             onClick={() => removeDano(d.id)}
                                                             className="p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100"
                                                         >
@@ -1346,7 +1385,24 @@ const RedapReportWizard = () => {
                                                             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-black text-right outline-none"
                                                         />
                                                     </div>
-                                                    <div className="sm:col-span-1 flex justify-end">
+                                                    <div className="sm:col-span-1 flex justify-end gap-1">
+                                                        {!isReadOnly && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    abrirValoracaoItem({
+                                                                        tipo: 'prejuizo',
+                                                                        itemId: p.id,
+                                                                        itemDescricao: p.servico || p.descricao,
+                                                                        natureza: 'PREJ',
+                                                                    })
+                                                                }
+                                                                className="p-2 rounded-xl bg-[#122e65] text-white hover:bg-[#193d82]"
+                                                                title="Valorar prejuízo"
+                                                            >
+                                                                <Calculator size={14} />
+                                                            </button>
+                                                        )}
                                                         {!isReadOnly && (
                                                             <button
                                                                 type="button"
@@ -1594,7 +1650,24 @@ const RedapReportWizard = () => {
                                                             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-black text-right outline-none"
                                                         />
                                                     </div>
-                                                    <div className="sm:col-span-1 flex justify-end">
+                                                    <div className="sm:col-span-1 flex justify-end gap-1">
+                                                        {!isReadOnly && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    abrirValoracaoItem({
+                                                                        tipo: 'prejuizo',
+                                                                        itemId: p.id,
+                                                                        itemDescricao: p.servico || p.descricao,
+                                                                        natureza: 'PREJ',
+                                                                    })
+                                                                }
+                                                                className="p-2 rounded-xl bg-[#122e65] text-white hover:bg-[#193d82]"
+                                                                title="Valorar prejuízo"
+                                                            >
+                                                                <Calculator size={14} />
+                                                            </button>
+                                                        )}
                                                         {!isReadOnly && (
                                                             <button
                                                                 type="button"

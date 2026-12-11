@@ -5,6 +5,7 @@ import PrintLayout from '../../components/PrintLayout';
 import { getActiveTenantSync } from '../../services/tenantService';
 import * as redapService from '../../services/redapService';
 import * as redapV3 from '../../services/redapV3Service';
+import { buscarValoracoesParaRedap, consolidarValoracoesRedap } from '../../services/redap/integracoes/refprecos/refprecosAdapter';
 import { REDAP_REPORT_STATUS, formatBRL } from '../../utils/redapModelsConfig';
 
 /**
@@ -18,16 +19,19 @@ const RedapConsolidatedPrint = () => {
     const [includePreview, setIncludePreview] = useState(false);
     const [event, setEvent] = useState(null);
     const [cons, setCons] = useState(null);
+    const [refprecosCons, setRefprecosCons] = useState(null);
 
     const load = async (previewFlag) => {
         setLoading(true);
-        const [events, data] = await Promise.all([
+        const [events, data, refRes] = await Promise.all([
             redapService.getActiveEvents(),
             redapV3.getEventoConsolidado(eventoId, previewFlag),
+            buscarValoracoesParaRedap({ tenantId: getActiveTenantSync()?.id, eventoId }),
         ]);
         const ev = (events || []).find(e => e.id === eventoId) || null;
         setEvent(ev);
         setCons(data);
+        setRefprecosCons(consolidarValoracoesRedap(refRes?.valoracoes || []));
         if (ev) document.title = `REDAP Consolidado - ${ev.nome_evento}`;
         setLoading(false);
     };
@@ -499,6 +503,49 @@ const RedapConsolidatedPrint = () => {
                         </div>
                     )}
                 </section>
+
+                {/* Valorações Referenciadas (Módulo Referenciais de Preços) */}
+                {refprecosCons && (refprecosCons.validadas.length > 0 || (includePreview && refprecosCons.nao_validadas.length > 0)) && (
+                    <section>
+                        <h2 className="text-xs font-black uppercase text-[#0B1F3A] border-b border-slate-300 pb-1 mb-2">
+                            {nextSec()}. Consolidação de Custos e Danos Valorados (Memória Referenciada)
+                        </h2>
+                        <div className="grid grid-cols-4 gap-2 mb-3">
+                            {['DANO', 'PREJ', 'RESP', 'DESP'].map((nat) => {
+                                const b = refprecosCons.totais[nat] || { validado: '0.00', nao_validado: '0.00' };
+                                return (
+                                    <div key={nat} className="border border-slate-300 p-2">
+                                        <div className="text-[9px] font-black uppercase text-slate-500">{nat} (Validado)</div>
+                                        <div className="text-xs font-black text-slate-900">{formatBRL(Number(b.validado || 0))}</div>
+                                        {includePreview && Number(b.nao_validado || 0) > 0 && (
+                                            <div className="text-[9px] text-amber-700">Prévia/Pendente: {formatBRL(Number(b.nao_validado || 0))}</div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <table className="w-full border-collapse text-[10px] mb-2">
+                            <thead>
+                                <tr className="bg-slate-100">
+                                    <th className="border border-slate-300 px-2 py-1 text-left">Natureza</th>
+                                    <th className="border border-slate-300 px-2 py-1 text-left">Composição / Descrição</th>
+                                    <th className="border border-slate-300 px-2 py-1 text-left">Situação</th>
+                                    <th className="border border-slate-300 px-2 py-1 text-right">Valor (R$)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {[...refprecosCons.validadas, ...(includePreview ? refprecosCons.nao_validadas : [])].map((v) => (
+                                    <tr key={v.id}>
+                                        <td className="border border-slate-300 px-2 py-1 font-bold">{v.natureza}</td>
+                                        <td className="border border-slate-300 px-2 py-1">{v.descricao || v.composicao_codigo}</td>
+                                        <td className="border border-slate-300 px-2 py-1">{v.status_ciclo} ({v.maturidade})</td>
+                                        <td className="border border-slate-300 px-2 py-1 text-right font-mono">{formatBRL(Number(v.valor_total || 0))}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </section>
+                )}
 
                 {/* 8. Relatório Fotográfico Consolidado */}
                 {anexos.length > 0 && (

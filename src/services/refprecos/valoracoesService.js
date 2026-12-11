@@ -2,52 +2,9 @@ import { supabase } from '../supabase.js';
 import { calcularValoracao } from './motorCalculo.js';
 import { registrarAuditoria } from './referenciaisService.js';
 import { formatScaled, sumDecimals, toNumericString } from './decimalMath.js';
+import { totalizarPorNatureza } from './totalizador.js';
 
-/**
- * Totaliza valorações estritamente por natureza (DANO, PREJ, RESP, DESP),
- * SEM total geral e separando valores validados (oficiais) de não validados.
- */
-export function totalizarPorNatureza(valoracoes = []) {
-    const initBucket = () => ({
-        validado: '0.00',
-        nao_validado: '0.00',
-        itens_validados: 0,
-        itens_nao_validados: 0,
-    });
-
-    const buckets = {
-        DANO: initBucket(),
-        PREJ: initBucket(),
-        RESP: initBucket(),
-        DESP: initBucket(),
-    };
-
-    const acc = {
-        DANO: { validado: [], nao_validado: [] },
-        PREJ: { validado: [], nao_validado: [] },
-        RESP: { validado: [], nao_validado: [] },
-        DESP: { validado: [], nao_validado: [] },
-    };
-
-    for (const v of valoracoes) {
-        if (!v || v.status_ciclo === 'revogada') continue;
-        if (!buckets[v.natureza]) continue;
-        if (v.maturidade === 'validado' && v.status_ciclo === 'validada') {
-            acc[v.natureza].validado.push(v.valor_total ?? '0');
-            buckets[v.natureza].itens_validados += 1;
-        } else {
-            acc[v.natureza].nao_validado.push(v.valor_total ?? '0');
-            buckets[v.natureza].itens_nao_validados += 1;
-        }
-    }
-
-    for (const nat of ['DANO', 'PREJ', 'RESP', 'DESP']) {
-        buckets[nat].validado = formatScaled(sumDecimals(acc[nat].validado), 2);
-        buckets[nat].nao_validado = formatScaled(sumDecimals(acc[nat].nao_validado), 2);
-    }
-
-    return buckets;
-}
+export { totalizarPorNatureza };
 
 /**
  * Cria uma valoração calculada por composição com snapshot imutável e memória JSON.
@@ -66,9 +23,13 @@ export async function criarValoracaoComCalculo({
     justificativaBdiResp = '',
     lancamentosRelacionados = [],
     recursoId = null,
+    recursoVinculadoDescricao = null,
     origemSistema = 'AVULSA',
     origemTipo = null,
     origemId = null,
+    relatorioId = null,
+    itemOrigemId = null,
+    itemOrigemTipo = null,
     eventoNome = null,
     descricao = null,
     documentoComprobatorio = null,
@@ -78,6 +39,14 @@ export async function criarValoracaoComCalculo({
     usuarioId = null,
     usuarioNome = null,
     dataCalculo = new Date().toISOString().slice(0, 10),
+    permitirPendencias = true,
+    modoComposicao = null,
+    recursosMedidos = null,
+    justificativaAjuste = null,
+    versao = 1,
+    valoracaoAnteriorId = null,
+    convertidaDePreliminarId = null,
+    valorManualPrevalece = null,
 }) {
     if (chaveIdempotencia) {
         const { data: existente } = await supabase
@@ -103,6 +72,9 @@ export async function criarValoracaoComCalculo({
         reajuste,
         justificativaBdiResp,
         lancamentosRelacionados,
+        permitirPendencias,
+        modoComposicao,
+        recursosMedidos,
     });
 
     const { data: valoracao, error: valErr } = await supabase
@@ -113,14 +85,22 @@ export async function criarValoracaoComCalculo({
             natureza,
             maturidade: 'estimado',
             status_ciclo: 'rascunho',
-            versao: 1,
+            versao,
+            valoracao_anterior_id: valoracaoAnteriorId,
+            convertida_de_preliminar_id: convertidaDePreliminarId,
             recurso_id: recursoId,
+            recurso_vinculado_descricao: recursoVinculadoDescricao,
             composicao_id: composicao.id || null,
             composicao_codigo: composicao.codigo,
             composicao_versao: composicao.versao || 1,
+            modo_composicao: memoria.modo_composicao || 'padronizada',
+            justificativa_ajuste: justificativaAjuste,
             origem_sistema: origemSistema,
             origem_tipo: origemTipo,
             origem_id: origemId,
+            relatorio_id: relatorioId,
+            item_origem_id: itemOrigemId,
+            item_origem_tipo: itemOrigemTipo,
             evento_nome: eventoNome,
             descricao: descricao || composicao.descricao,
             valor_total: memoria.total,
@@ -128,6 +108,7 @@ export async function criarValoracaoComCalculo({
             pagamento_confirmado: natureza === 'DESP' ? Boolean(pagamentoConfirmado) : false,
             pagamento_documento: natureza === 'DESP' ? pagamentoDocumento : null,
             pagamento_data: natureza === 'DESP' ? pagamentoData : null,
+            valor_manual_prevalece: valorManualPrevalece,
             criado_por: usuarioId,
             criado_por_nome: usuarioNome,
         })
@@ -158,7 +139,9 @@ export async function criarValoracaoComCalculo({
             valoracao_id: valoracao.id,
             tenant_id: tenantId,
             composicao_snapshot: composicao,
-            precos_snapshot: Object.entries(precosPorItem).map(([k, p]) => ({ item: k, ...p })),
+            precos_snapshot: recursosMedidos
+                ? recursosMedidos.map((r) => ({ item: r.descricao, ...r }))
+                : Object.entries(precosPorItem).map(([k, p]) => ({ item: k, ...p })),
             parametros_snapshot: memoria.parametros_aplicados,
         });
     if (snapErr) throw snapErr;
@@ -200,6 +183,9 @@ export async function criarEstimativaPreliminar({
     origemSistema = 'AVULSA',
     origemTipo = null,
     origemId = null,
+    relatorioId = null,
+    itemOrigemId = null,
+    itemOrigemTipo = null,
     eventoNome = null,
     descricao = null,
     documentoComprobatorio = null,
@@ -237,6 +223,9 @@ export async function criarEstimativaPreliminar({
             origem_sistema: origemSistema,
             origem_tipo: origemTipo,
             origem_id: origemId,
+            relatorio_id: relatorioId,
+            item_origem_id: itemOrigemId,
+            item_origem_tipo: itemOrigemTipo,
             evento_nome: eventoNome,
             descricao: descricao || 'Estimativa preliminar',
             valor_total: valorFormatado,
@@ -299,6 +288,29 @@ export async function validarValoracao({ valoracaoId, validadoPor, validadoPorNo
         throw new Error('Validação humana obrigatória: informe validadoPor e validadoPorNome.');
     }
 
+    // Buscar valoração e memória atual para impedir validação com pendências ou duplicidade
+    const { data: atual, error: fetchErr } = await supabase
+        .from('refprecos_valoracoes')
+        .select('*, memoria:refprecos_valoracao_memorias(memoria_json)')
+        .eq('id', valoracaoId)
+        .single();
+
+    if (fetchErr) throw fetchErr;
+    if (atual.status_ciclo === 'revogada') {
+        throw new Error('Valoração revogada não pode ser validada.');
+    }
+    if (atual.status_ciclo === 'validada' && atual.maturidade === 'validado') {
+        // Idempotente: já validada, não duplica outbox nem evento
+        return atual;
+    }
+
+    const memJson = Array.isArray(atual.memoria) ? atual.memoria[0]?.memoria_json : atual.memoria?.memoria_json;
+    if (atual.maturidade !== 'preliminar' && memJson) {
+        if (memJson.apto_para_validacao === false || (Array.isArray(memJson.pendencias_preco) && memJson.pendencias_preco.length > 0)) {
+            throw new Error('Validação bloqueada: existem insumos com preço pendente na memória de cálculo.');
+        }
+    }
+
     const agora = new Date().toISOString();
     const { data: valoracao, error: updErr } = await supabase
         .from('refprecos_valoracoes')
@@ -311,6 +323,7 @@ export async function validarValoracao({ valoracaoId, validadoPor, validadoPorNo
         })
         .eq('id', valoracaoId)
         .neq('status_ciclo', 'revogada')
+        .neq('status_ciclo', 'validada')
         .select()
         .single();
 
@@ -455,4 +468,164 @@ export async function processarOutboxEventos(entregarFn) {
     }
 
     return resultados;
+}
+
+/**
+ * Envia uma valoração (rascunho ou devolvida) para revisão técnica.
+ */
+export async function enviarParaRevisao({ valoracaoId, usuarioId, usuarioNome }) {
+    if (!usuarioId || !usuarioNome) {
+        throw new Error('Informe usuário responsável pelo envio para revisão.');
+    }
+    const { data: atual, error: fetchErr } = await supabase
+        .from('refprecos_valoracoes')
+        .select('*, memoria:refprecos_valoracao_memorias(memoria_json)')
+        .eq('id', valoracaoId)
+        .single();
+    if (fetchErr) throw fetchErr;
+    if (atual.status_ciclo === 'revogada' || atual.status_ciclo === 'validada') {
+        throw new Error(`Valoração no estado "${atual.status_ciclo}" não pode ser enviada para revisão.`);
+    }
+    const memJson = Array.isArray(atual.memoria) ? atual.memoria[0]?.memoria_json : atual.memoria?.memoria_json;
+    if (atual.maturidade !== 'preliminar' && memJson && (memJson.apto_para_validacao === false || memJson.pendencias_preco?.length > 0)) {
+        throw new Error('Envio bloqueado: vincule todos os preços pendentes antes de enviar para revisão.');
+    }
+
+    const agora = new Date().toISOString();
+    const { data: valoracao, error } = await supabase
+        .from('refprecos_valoracoes')
+        .update({
+            status_ciclo: 'em_validacao',
+            enviado_revisao_por: usuarioId,
+            enviado_revisao_por_nome: usuarioNome,
+            enviado_revisao_em: agora,
+        })
+        .eq('id', valoracaoId)
+        .select()
+        .single();
+    if (error) throw error;
+
+    await registrarAuditoria({
+        tenantId: valoracao.tenant_id,
+        entidade: 'refprecos_valoracoes',
+        entidadeId: valoracao.id,
+        acao: 'ENVIAR_REVISAO',
+        usuarioId,
+        usuarioNome,
+        dadosNovos: { status_ciclo: 'em_validacao', enviado_revisao_em: agora },
+    });
+
+    return valoracao;
+}
+
+/**
+ * Devolve uma valoração em revisão para correção, registrando responsável, data e motivo.
+ */
+export async function devolverValoracao({ valoracaoId, devolvidoPor, devolvidoPorNome, motivoDevolucao }) {
+    if (!devolvidoPor || !devolvidoPorNome) {
+        throw new Error('Devolução exige identificação do responsável.');
+    }
+    if (!motivoDevolucao || !String(motivoDevolucao).trim()) {
+        throw new Error('Motivo da devolução é obrigatório.');
+    }
+    const agora = new Date().toISOString();
+    const { data: valoracao, error } = await supabase
+        .from('refprecos_valoracoes')
+        .update({
+            status_ciclo: 'devolvida',
+            devolvido_por: devolvidoPor,
+            devolvido_por_nome: devolvidoPorNome,
+            devolvido_em: agora,
+            motivo_devolucao: motivoDevolucao.trim(),
+        })
+        .eq('id', valoracaoId)
+        .neq('status_ciclo', 'revogada')
+        .select()
+        .single();
+    if (error) throw error;
+
+    await registrarAuditoria({
+        tenantId: valoracao.tenant_id,
+        entidade: 'refprecos_valoracoes',
+        entidadeId: valoracao.id,
+        acao: 'DEVOLVER',
+        usuarioId: devolvidoPor,
+        usuarioNome: devolvidoPorNome,
+        detalhes: motivoDevolucao.trim(),
+        dadosNovos: { status_ciclo: 'devolvida', devolvido_em: agora },
+    });
+
+    return valoracao;
+}
+
+/**
+ * Converte uma estimativa preliminar em cálculo completo no mesmo vínculo de origem,
+ * revogando a preliminar para manter histórico e evitar dupla contagem.
+ */
+export async function converterPreliminarEmCalculo({
+    preliminarId,
+    usuarioId,
+    usuarioNome,
+    ...dadosCalculo
+}) {
+    const { data: prelim, error: pErr } = await supabase
+        .from('refprecos_valoracoes')
+        .select('*')
+        .eq('id', preliminarId)
+        .single();
+    if (pErr) throw pErr;
+    if (prelim.maturidade !== 'preliminar') {
+        throw new Error('Apenas estimativas preliminares podem ser convertidas por esta ação.');
+    }
+
+    const res = await criarValoracaoComCalculo({
+        ...dadosCalculo,
+        tenantId: prelim.tenant_id,
+        origemSistema: prelim.origem_sistema,
+        origemTipo: prelim.origem_tipo,
+        origemId: prelim.origem_id,
+        relatorioId: prelim.relatorio_id,
+        itemOrigemId: prelim.item_origem_id,
+        itemOrigemTipo: prelim.item_origem_tipo,
+        eventoNome: prelim.evento_nome,
+        versao: (prelim.versao || 1) + 1,
+        valoracaoAnteriorId: prelim.id,
+        convertidaDePreliminarId: prelim.id,
+        usuarioId,
+        usuarioNome,
+    });
+
+    await revogarValoracao({
+        valoracaoId: prelim.id,
+        revogadoPor: usuarioId || prelim.criado_por,
+        revogadoPorNome: usuarioNome || prelim.criado_por_nome || 'Sistema',
+        motivo: `Convertida em cálculo completo (valoração ${res.valoracao.id})`,
+    });
+
+    return res;
+}
+
+/**
+ * Define qual valor prevalece quando um item do relatório setorial já possui valor manual.
+ */
+export async function definirPrevalenciaManual({ valoracaoId, valorManualPrevalece, usuarioId, usuarioNome }) {
+    const { data: valoracao, error } = await supabase
+        .from('refprecos_valoracoes')
+        .update({ valor_manual_prevalece: Boolean(valorManualPrevalece) })
+        .eq('id', valoracaoId)
+        .select()
+        .single();
+    if (error) throw error;
+
+    await registrarAuditoria({
+        tenantId: valoracao.tenant_id,
+        entidade: 'refprecos_valoracoes',
+        entidadeId: valoracao.id,
+        acao: 'DEFINIR_PREVALENCIA_MANUAL',
+        usuarioId,
+        usuarioNome,
+        dadosNovos: { valor_manual_prevalece: Boolean(valorManualPrevalece) },
+    });
+
+    return valoracao;
 }

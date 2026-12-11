@@ -25,7 +25,16 @@ export default function RefPrecosPage() {
         origem_sistema: searchParams.get('origem_sistema') || 'AVULSA',
         origem_tipo: searchParams.get('origem_tipo') || null,
         origem_id: searchParams.get('origem_id') || null,
+        relatorio_id: searchParams.get('relatorio_id') || null,
+        item_origem_id: searchParams.get('item_origem_id') || null,
+        item_origem_tipo: searchParams.get('item_origem_tipo') || null,
+        item_descricao: searchParams.get('item_descricao') || '',
+        natureza: searchParams.get('natureza') || null,
+        quantidade: searchParams.get('quantidade') || null,
+        unidade: searchParams.get('unidade') || null,
+        recurso_id: searchParams.get('recurso_id') || '',
         evento_nome: searchParams.get('evento_nome') || null,
+        return_to: searchParams.get('return_to') || null,
     };
 
     const tabs = [
@@ -49,11 +58,12 @@ export default function RefPrecosPage() {
                     {origemExterna.origem_sistema === 'REDAP' && (
                         <button
                             type="button"
-                            onClick={() => navigate(-1)}
-                            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition"
+                            onClick={() => (origemExterna.return_to ? navigate(origemExterna.return_to) : navigate(-1))}
+                            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition flex items-center gap-1 text-xs font-bold"
                             title="Voltar ao REDAP"
                         >
                             <ArrowLeft size={16} />
+                            <span className="hidden sm:inline">Voltar</span>
                         </button>
                     )}
                     <div>

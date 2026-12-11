@@ -76,6 +76,9 @@ export function calcularValoracao({
     justificativaBdiResp = '',
     lancamentosRelacionados = [],
     maxDefasagemMeses = 3,
+    permitirPendencias = false,
+    modoComposicao = null,
+    recursosMedidos = null,
 }) {
     if (!NATUREZAS_VALIDAS.has(natureza)) {
         throw new Error(`Natureza inválida: "${natureza}". Use DANO, PREJ, RESP ou DESP.`);
@@ -106,6 +109,17 @@ export function calcularValoracao({
         }
     }
 
+    // Derivação automática de área a partir de comprimento x largura (ex: ponte 10m x 3m = 30m²)
+    const temArea = variaveisResolvidas.area !== undefined && variaveisResolvidas.area !== null && variaveisResolvidas.area !== '';
+    const temComp = variaveisResolvidas.comprimento !== undefined && variaveisResolvidas.comprimento !== null && variaveisResolvidas.comprimento !== '';
+    const temLarg = variaveisResolvidas.largura !== undefined && variaveisResolvidas.largura !== null && variaveisResolvidas.largura !== '';
+    if (!temArea && temComp && temLarg) {
+        const areaCalc = multiplyDecimal(variaveisResolvidas.comprimento, variaveisResolvidas.largura);
+        variaveisResolvidas.area = formatScaled(areaCalc, 4);
+    } else if (!temArea && variaveisResolvidas.quantidade !== undefined && variaveisResolvidas.quantidade !== null && variaveisResolvidas.quantidade !== '') {
+        variaveisResolvidas.area = variaveisResolvidas.quantidade;
+    }
+
     // Conversão volume no corte -> volume empolado
     const fatorEmp = variaveisResolvidas.fator_empolamento ?? parametros?.empolamento?.fator ?? null;
     if (variaveisResolvidas.volume_corte !== undefined && variaveisResolvidas.volume_corte !== '' && fatorEmp !== null) {
@@ -115,6 +129,7 @@ export function calcularValoracao({
 
     const alertas = [];
     const linhasMemoria = [];
+    const pendenciasPreco = [];
     const subtotaisScaled = [];
 
     // Reajuste explícito (nunca automático)
@@ -143,12 +158,136 @@ export function calcularValoracao({
         });
     }
 
+    // Modo recursos medidos: cada linha informa seu próprio recurso, quantitativo (ex: 30 servidores x 4 h = 120 h) e preço
+    const usarRecursosMedidos =
+        (modoComposicao === 'recursos_medidos' || composicao.modo_composicao === 'recursos_medidos') &&
+        Array.isArray(recursosMedidos) &&
+        recursosMedidos.length > 0;
+
+    if (usarRecursosMedidos) {
+        for (const rec of recursosMedidos) {
+            const descRec = rec.descricao || rec.descricao_item || 'Recurso mobilizado';
+            const unRec = rec.unidade || 'h';
+            const qtdBase = rec.quantidade_unitaria ?? rec.quantidade ?? 1;
+            const mult = rec.horas ?? rec.multiplicador ?? 1;
+            const qtdBaseScaled = parseDecimalToScaled(qtdBase);
+            const multScaled = parseDecimalToScaled(mult);
+            if (qtdBaseScaled < 0n || multScaled < 0n) {
+                throw new Error(`Quantitativo negativo não permitido para "${descRec}".`);
+            }
+            const qtdEfetiva = multiplyDecimal(qtdBase, mult);
+            const qtdZerada = qtdEfetiva === 0n;
+            const formulaStr =
+                mult !== 1 && mult !== '1' && mult !== ''
+                    ? `${formatScaled(qtdBaseScaled, 2)} × ${formatScaled(multScaled, 2)} = ${formatScaled(qtdEfetiva, 2)} ${unRec}`
+                    : `${formatScaled(qtdEfetiva, 2)} ${unRec}`;
+
+            const temPreco = rec.preco_unitario !== undefined && rec.preco_unitario !== null && rec.preco_unitario !== '';
+            if (!temPreco) {
+                if (!permitirPendencias) {
+                    throw new Error(`Insumo "${descRec}" sem preço informado.`);
+                }
+                pendenciasPreco.push({
+                    item_id: rec.id || descRec,
+                    item: descRec,
+                    unidade: unRec,
+                    motivo: 'Preço unitário não vinculado.',
+                });
+                linhasMemoria.push({
+                    item: descRec,
+                    unidade: unRec,
+                    fonte: rec.fonte || 'Pendente',
+                    competencia: rec.competencia || '---',
+                    regime: rec.regime || 'nao_aplicavel',
+                    formula: formulaStr,
+                    quantidade: formatScaled(qtdEfetiva, 2),
+                    coeficiente: '1.0000',
+                    preco_unitario: null,
+                    preco_pendente: true,
+                    quantidade_zerada: qtdZerada,
+                    bdi_aplicado: '0.00',
+                    subtotal: '0.00',
+                    componentes_inclusos: [],
+                    vinculado_nao_somado: false,
+                });
+                continue;
+            }
+
+            if (!rec.fonte || !String(rec.fonte).trim()) {
+                throw new Error(`Preço do insumo "${descRec}" sem fonte/origem informada.`);
+            }
+            if (!rec.competencia || !String(rec.competencia).trim()) {
+                throw new Error(`Preço do insumo "${descRec}" sem competência informada.`);
+            }
+
+            let precoUnitReaj = multiplyDecimal(rec.preco_unitario, fatorReajusteScaled);
+            let bdiAplicadoStr = '0.00';
+            if (bdiPct > 0n && bdiPermitidoNaNatureza && !rec.inclui_bdi) {
+                const fatorBdi = parseDecimalToScaled('1') + (bdiPct / 100n);
+                precoUnitReaj = multiplyDecimal(precoUnitReaj, fatorBdi);
+                bdiAplicadoStr = formatScaled(bdiPct, 2);
+            }
+
+            const subtotalLinha = roundScaledHalfUp(multiplyDecimal(qtdEfetiva, precoUnitReaj), 2);
+            subtotaisScaled.push(subtotalLinha);
+
+            linhasMemoria.push({
+                item: descRec,
+                unidade: unRec,
+                fonte: rec.fonte,
+                competencia: rec.competencia,
+                regime: rec.regime || 'nao_aplicavel',
+                formula: formulaStr,
+                quantidade: formatScaled(qtdEfetiva, 2),
+                coeficiente: '1.0000',
+                preco_unitario: formatScaled(precoUnitReaj, 2),
+                preco_pendente: false,
+                quantidade_zerada: qtdZerada,
+                bdi_aplicado: bdiAplicadoStr,
+                subtotal: formatScaled(subtotalLinha, 2),
+                componentes_inclusos: [],
+                vinculado_nao_somado: false,
+            });
+        }
+    } else {
     for (const item of itens) {
         const lookupKey = item.id || item.insumo_codigo_ref || item.descricao_item;
         const preco = precosPorItem[lookupKey] || precosPorItem[item.insumo_id] || precosPorItem[item.insumo_codigo_ref];
 
-        if (!preco) {
-            throw new Error(`Insumo "${item.descricao_item}" sem preço informado.`);
+        const coef = item.coeficiente !== undefined && item.coeficiente !== null ? item.coeficiente : 1;
+        const varName = item.variavel_quantidade || 'quantidade';
+        const rawQty = variaveisResolvidas[varName] ?? variaveisResolvidas.area ?? variaveisResolvidas.quantidade;
+
+        if (!preco || preco.valor === undefined || preco.valor === null || preco.valor === '') {
+            if (!permitirPendencias) {
+                throw new Error(`Insumo "${item.descricao_item}" sem preço informado.`);
+            }
+            const qtdPreview = rawQty !== undefined && rawQty !== null && rawQty !== '' ? multiplyDecimal(rawQty, coef) : 0n;
+            pendenciasPreco.push({
+                item_id: item.id || lookupKey,
+                item: item.descricao_item,
+                insumo_codigo_ref: item.insumo_codigo_ref || null,
+                unidade: item.unidade,
+                motivo: 'Preço unitário não vinculado.',
+            });
+            linhasMemoria.push({
+                item: item.descricao_item,
+                unidade: item.unidade,
+                fonte: 'Pendente',
+                competencia: '---',
+                regime: 'nao_aplicavel',
+                formula: rawQty !== undefined && rawQty !== '' ? `${rawQty} × ${coef} = ${formatScaled(qtdPreview, 2)} ${item.unidade}` : 'Aguardando quantitativo',
+                quantidade: formatScaled(qtdPreview, 2),
+                coeficiente: formatScaled(parseDecimalToScaled(coef), 4),
+                preco_unitario: null,
+                preco_pendente: true,
+                quantidade_zerada: rawQty === 0 || rawQty === '0',
+                bdi_aplicado: '0.00',
+                subtotal: '0.00',
+                componentes_inclusos: [],
+                vinculado_nao_somado: false,
+            });
+            continue;
         }
         if (!preco.fonte || !String(preco.fonte).trim()) {
             throw new Error(`Preço do insumo "${item.descricao_item}" sem fonte/origem informada.`);
@@ -203,8 +342,6 @@ export function calcularValoracao({
             }
         }
 
-        const coef = item.coeficiente !== undefined && item.coeficiente !== null ? item.coeficiente : 1;
-
         // Caso especial: hora-máquina com distinção Produtivo / Improdutivo (ex: MAQ-002)
         if (
             composicao.tipo_calculo === 'hora_maquina' &&
@@ -257,13 +394,12 @@ export function calcularValoracao({
         }
 
         // Cálculo padrão por variável de quantidade + coeficiente
-        const varName = item.variavel_quantidade || 'quantidade';
-        const rawQty = variaveisResolvidas[varName];
         if (rawQty === undefined || rawQty === null || rawQty === '') {
             throw new Error(`Variável obrigatória "${varName}" não informada para o item "${item.descricao_item}".`);
         }
 
         const qtdEfetiva = multiplyDecimal(rawQty, coef);
+        const qtdZerada = qtdEfetiva === 0n;
         let precoUnitReaj = multiplyDecimal(preco.valor, fatorReajusteScaled);
 
         // Aplicar BDI apenas se permitido e não incluso
@@ -293,20 +429,25 @@ export function calcularValoracao({
             fonte: preco.fonte,
             competencia: preco.competencia,
             regime: preco.regime || 'nao_aplicavel',
+            formula: `${formatScaled(parseDecimalToScaled(rawQty), 2)} × ${formatScaled(parseDecimalToScaled(coef), 4)} = ${formatScaled(qtdEfetiva, 2)} ${item.unidade}`,
             quantidade: formatScaled(qtdEfetiva, 2),
             coeficiente: formatScaled(parseDecimalToScaled(coef), 4),
             preco_unitario: formatScaled(precoUnitReaj, 2),
+            preco_pendente: false,
+            quantidade_zerada: qtdZerada,
             bdi_aplicado: bdiAplicadoStr,
             subtotal: formatScaled(subtotalLinha, 2),
             componentes_inclusos: componentesInclusos,
             vinculado_nao_somado: vinculadoNaoSomado,
         });
     }
+    }
 
     const totalScaled = roundScaledHalfUp(sumDecimals(subtotaisScaled), 2);
 
     return {
         natureza,
+        modo_composicao: usarRecursosMedidos ? 'recursos_medidos' : (composicao.modo_composicao || 'padronizada'),
         composicao: {
             codigo: composicao.codigo,
             versao: composicao.versao || 1,
@@ -322,6 +463,8 @@ export function calcularValoracao({
             reajuste: reajuste ? { ...reajuste } : null,
         },
         linhas: linhasMemoria,
+        pendencias_preco: pendenciasPreco,
+        apto_para_validacao: pendenciasPreco.length === 0 && linhasMemoria.length > 0,
         total: formatScaled(totalScaled, 2),
         alertas,
         arredondamento: '2 casas decimais por linha e no total (ROUND_HALF_UP)',
