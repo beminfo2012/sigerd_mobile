@@ -33,6 +33,8 @@ import {
     sincronizarRascunhosOffline,
 } from '../../../services/refprecos/offlineSync';
 import { podeExecutarAcaoRefprecos } from '../../../services/refprecos/governancaService';
+import { buscarPrecoNeonAutomatico } from '../../../services/refprecos/neonAutoLookup';
+import DecimalMaskInput, { formatDecimalBR } from '../../../components/DecimalMaskInput';
 import { toast } from '../../../components/ToastNotification';
 
 const NATUREZAS = [
@@ -77,9 +79,11 @@ export default function ValoracaoTab({
 
     // Vínculo REDAP (relatório setorial e item)
     const [relatoriosSetoriais, setRelatoriosSetoriais] = useState([]);
+    const [itensRelatorio, setItensRelatorio] = useState([]);
     const [relatorioId, setRelatorioId] = useState(origemExterna.relatorio_id || '');
     const [itemOrigemId, setItemOrigemId] = useState(origemExterna.item_origem_id || '');
     const [itemOrigemTipo, setItemOrigemTipo] = useState(origemExterna.item_origem_tipo || '');
+    const [buscandoNeonAuto, setBuscandoNeonAuto] = useState(false);
 
     // Estimativa preliminar ou conversão
     const [modoPreliminar, setModoPreliminar] = useState(false);
@@ -104,7 +108,7 @@ export default function ValoracaoTab({
         try {
             let valQuery = supabase
                 .from('refprecos_valoracoes')
-                .select('*, memoria:refprecos_valoracao_memorias(memoria_json)')
+                .select('*, memoria:refprecos_valoracao_memorias(memoria_json), snapshot:refprecos_valoracao_snapshots(precos_snapshot, composicao_snapshot)')
                 .order('created_at', { ascending: false })
                 .limit(50);
 
@@ -121,9 +125,10 @@ export default function ValoracaoTab({
             if (origemExterna.origem_sistema === 'REDAP' && origemExterna.origem_id) {
                 promises.push(
                     supabase
-                        .from('redap_relatorios_setoriais')
-                        .select('id, secretaria, orgao_responsavel, status, dados_formulario')
+                        .from('redap_relatorios')
+                        .select('id, secretaria_nome, secretaria_key, status, dados_complementares')
                         .eq('evento_id', origemExterna.origem_id)
+                        .neq('status', 'CANCELADO')
                         .order('created_at', { ascending: false })
                 );
             }
@@ -147,6 +152,68 @@ export default function ValoracaoTab({
     useEffect(() => {
         carregarDados();
     }, []);
+
+    // Carrega itens reais do relatório setorial selecionado (danos, prejuízos, despesas, ações)
+    useEffect(() => {
+        if (!relatorioId) {
+            setItensRelatorio([]);
+            return;
+        }
+        let cancelled = false;
+        (async () => {
+            try {
+                const [danosRes, prejRes, despRes] = await Promise.all([
+                    supabase.from('redap_danos').select('id, item, categoria, descricao, quantidade, quantidade_danificada, quantidade_destruida, valor_estimado').eq('relatorio_id', relatorioId),
+                    supabase.from('redap_prejuizos').select('id, servico, descricao, valor_estimado').eq('relatorio_id', relatorioId),
+                    supabase.from('redap_despesas').select('id, tipo_despesa, fonte, descricao, valor').eq('relatorio_id', relatorioId),
+                ]);
+                if (cancelled) return;
+                const relObj = relatoriosSetoriais.find((r) => r.id === relatorioId);
+                const acoes = relObj?.dados_complementares?.acoes_atuacao || [];
+                const lista = [
+                    ...(danosRes.data || []).map((d) => ({
+                        id: d.id,
+                        tipo: 'dano',
+                        natureza: 'DANO',
+                        label: `[DANO] ${d.item || d.descricao || d.categoria || 'Dano'}`,
+                        descricao: d.item || d.descricao || d.categoria || '',
+                        quantidade: d.quantidade_danificada || d.quantidade_destruida || d.quantidade || '',
+                        valor_atual: d.valor_estimado,
+                    })),
+                    ...(prejRes.data || []).map((p) => ({
+                        id: p.id,
+                        tipo: 'prejuizo',
+                        natureza: 'PREJ',
+                        label: `[PREJ] ${p.servico || p.descricao || 'Prejuízo'}`,
+                        descricao: p.servico || p.descricao || '',
+                        quantidade: '',
+                        valor_atual: p.valor_estimado,
+                    })),
+                    ...acoes.map((a) => ({
+                        id: a.id,
+                        tipo: 'recurso',
+                        natureza: 'RESP',
+                        label: `[RESP] ${a.titulo || 'Ação de resposta'}`,
+                        descricao: a.titulo || '',
+                        quantidade: '',
+                    })),
+                    ...(despRes.data || []).map((d) => ({
+                        id: d.id,
+                        tipo: 'despesa',
+                        natureza: 'DESP',
+                        label: `[DESP] ${d.tipo_despesa || d.descricao || 'Despesa'}`,
+                        descricao: d.tipo_despesa || d.descricao || '',
+                        quantidade: '',
+                        valor_atual: d.valor,
+                    })),
+                ];
+                setItensRelatorio(lista);
+            } catch (err) {
+                console.warn('[ValoracaoTab] Erro ao carregar itens do relatório:', err.message);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [relatorioId, relatoriosSetoriais]);
 
     useEffect(() => {
         if (composicaoInicial?.id) {
@@ -172,27 +239,43 @@ export default function ValoracaoTab({
         [composicaoAtual]
     );
 
-    // Quando trocar de composição, inicializa o modo e linhas de recursos medidos se aplicável
+    // Quando trocar de composição, inicializa o modo, linhas e tenta auto-preencher preços publicados
     useEffect(() => {
         if (!composicaoAtual) return;
         const modo = composicaoAtual.modo_composicao || 'padronizada';
         setModoComposicao(modo);
+        const compAtual = new Date().toISOString().slice(0, 7);
+
+        const matchInsumoPublicado = (it) => {
+            const descNorm = String(it.descricao_item || '').toLowerCase();
+            return insumosPublicados.find((ins) => {
+                if (it.insumo_id && ins.id === it.insumo_id) return true;
+                if (it.insumo_codigo_ref && ins.codigo === it.insumo_codigo_ref) return true;
+                const palavras = descNorm.split(/\s+/).filter((w) => w.length >= 4);
+                return palavras.some((p) => String(ins.descricao || '').toLowerCase().includes(p));
+            });
+        };
+
         if (modo === 'recursos_medidos') {
             const baseItens = composicaoAtual.itens || [];
             if (baseItens.length > 0) {
                 setRecursosMedidos(
-                    baseItens.map((it, idx) => ({
-                        id: it.id || `rec-${idx}`,
-                        descricao: it.descricao_item,
-                        papel: it.papel || 'mao_de_obra',
-                        unidade: it.unidade || 'h',
-                        quantidade_unitaria: '1',
-                        horas: quantitativos.horas || '4',
-                        preco_unitario: '',
-                        fonte: '',
-                        competencia: new Date().toISOString().slice(0, 7),
-                        regime: 'nao_aplicavel',
-                    }))
+                    baseItens.map((it, idx) => {
+                        const insMatch = matchInsumoPublicado(it);
+                        const precoAtivo = insMatch ? ((insMatch.precos || []).find((p) => p.situacao === 'ativo') || insMatch.precos?.[0]) : null;
+                        return {
+                            id: it.id || `rec-${idx}`,
+                            descricao: it.descricao_item,
+                            papel: it.papel || 'mao_de_obra',
+                            unidade: it.unidade || 'h',
+                            quantidade_unitaria: '1',
+                            horas: quantitativos.horas || '4',
+                            preco_unitario: precoAtivo ? String(precoAtivo.valor) : '',
+                            fonte: precoAtivo ? (precoAtivo.referencial?.nome || insMatch.fonte_banco) : 'Tabela Municipal',
+                            competencia: precoAtivo?.competencia || compAtual,
+                            regime: precoAtivo?.regime || 'nao_aplicavel',
+                        };
+                    })
                 );
             } else {
                 setRecursosMedidos([
@@ -204,21 +287,147 @@ export default function ValoracaoTab({
                         quantidade_unitaria: '1',
                         horas: '4',
                         preco_unitario: '',
-                        fonte: '',
-                        competencia: new Date().toISOString().slice(0, 7),
+                        fonte: 'Tabela Municipal',
+                        competencia: compAtual,
                         regime: 'nao_aplicavel',
                     },
                 ]);
             }
+        } else {
+            const autoMap = {};
+            for (const it of composicaoAtual.itens || []) {
+                const insMatch = matchInsumoPublicado(it);
+                const precoAtivo = insMatch ? ((insMatch.precos || []).find((p) => p.situacao === 'ativo') || insMatch.precos?.[0]) : null;
+                if (precoAtivo) {
+                    autoMap[it.id] = {
+                        valor: String(precoAtivo.valor),
+                        fonte: precoAtivo.referencial?.nome || insMatch.fonte_banco,
+                        competencia: precoAtivo.competencia,
+                        regime: precoAtivo.regime || 'nao_aplicavel',
+                        unidade: insMatch.unidade || it.unidade,
+                        insumo_id: insMatch.id,
+                    };
+                }
+            }
+            if (Object.keys(autoMap).length > 0) {
+                setPrecosManuais((prev) => ({ ...autoMap, ...prev }));
+            }
+
+            // Pré-preencher fator_empolamento padrão (1,25) para composições de volume no corte
+            if (composicaoAtual.tipo_volume === 'corte') {
+                setQuantitativos((prev) => (prev.fator_empolamento ? prev : { ...prev, fator_empolamento: '1.25' }));
+            }
+
+            // Buscar automaticamente no Neon os preços dos insumos que ainda estiverem sem preço publicado
+            const semPreco = (composicaoAtual.itens || []).filter((it) => !autoMap[it.id]);
+            if (semPreco.length > 0) {
+                (async () => {
+                    setBuscandoNeonAuto(true);
+                    try {
+                        const neonMap = {};
+                        await Promise.all(
+                            semPreco.map(async (it) => {
+                                const enc = await buscarPrecoNeonAutomatico(it.descricao_item, it.unidade);
+                                if (enc) neonMap[it.id] = enc;
+                            })
+                        );
+                        if (Object.keys(neonMap).length > 0) {
+                            setPrecosManuais((prev) => {
+                                const merged = { ...prev };
+                                for (const [k, v] of Object.entries(neonMap)) {
+                                    if (!merged[k]?.valor) merged[k] = v;
+                                }
+                                return merged;
+                            });
+                        }
+                    } finally {
+                        setBuscandoNeonAuto(false);
+                    }
+                })();
+            }
         }
-    }, [composicaoAtual?.id]);
+    }, [composicaoAtual?.id, insumosPublicados.length]);
+
+    const handleBuscarNeonItem = async (item, isRecursoMedido = false) => {
+        setBuscandoNeonAuto(true);
+        try {
+            const desc = isRecursoMedido ? item.descricao : item.descricao_item;
+            const unid = item.unidade;
+            const encontrado = await buscarPrecoNeonAutomatico(desc, unid);
+            if (!encontrado) {
+                toast.warning('Sem preço no Neon', `Nenhum preço > R$ 0 encontrado para "${desc}". Informe manualmente ou importe no Banco de Preços.`);
+                return;
+            }
+            if (isRecursoMedido) {
+                setRecursosMedidos((prev) =>
+                    prev.map((r) => (r.id === item.id ? { ...r, preco_unitario: encontrado.valor, fonte: encontrado.fonte, competencia: encontrado.competencia, regime: encontrado.regime } : r))
+                );
+            } else {
+                setPrecosManuais((prev) => ({
+                    ...prev,
+                    [item.id]: { ...prev[item.id], ...encontrado, unidade: item.unidade },
+                }));
+            }
+            toast.success('Preço aplicado', `${desc}: R$ ${encontrado.valor} (${encontrado.fonte})`);
+        } finally {
+            setBuscandoNeonAuto(false);
+        }
+    };
+
+    const handlePreencherTodosViaNeon = async () => {
+        if (!composicaoAtual) return;
+        setBuscandoNeonAuto(true);
+        let preenchidos = 0;
+        try {
+            if (modoComposicao === 'recursos_medidos') {
+                const atualizados = [...recursosMedidos];
+                for (let i = 0; i < atualizados.length; i++) {
+                    if (atualizados[i].preco_unitario) continue;
+                    const enc = await buscarPrecoNeonAutomatico(atualizados[i].descricao, atualizados[i].unidade);
+                    if (enc) {
+                        atualizados[i] = { ...atualizados[i], preco_unitario: enc.valor, fonte: enc.fonte, competencia: enc.competencia, regime: enc.regime };
+                        preenchidos += 1;
+                    }
+                }
+                setRecursosMedidos(atualizados);
+            } else {
+                const novoMap = { ...precosManuais };
+                for (const it of composicaoAtual.itens || []) {
+                    if (novoMap[it.id]?.valor) continue;
+                    const enc = await buscarPrecoNeonAutomatico(it.descricao_item, it.unidade);
+                    if (enc) {
+                        novoMap[it.id] = { ...enc, unidade: it.unidade };
+                        preenchidos += 1;
+                    }
+                }
+                setPrecosManuais(novoMap);
+            }
+            if (preenchidos > 0) {
+                toast.success('Preenchimento automático', `${preenchidos} insumo(s) preenchido(s) com referências oficiais do Neon.`);
+            } else {
+                toast.info('Sem novos preços', 'Nenhum insumo pendente encontrou correspondência automática no Neon.');
+            }
+        } finally {
+            setBuscandoNeonAuto(false);
+        }
+    };
 
     const variaveisDaComposicao = useMemo(() => {
         if (!composicaoAtual) return [];
-        if (Array.isArray(composicaoAtual.variaveis_entrada) && composicaoAtual.variaveis_entrada.length > 0) {
-            return composicaoAtual.variaveis_entrada;
+        const raw =
+            Array.isArray(composicaoAtual.variaveis_entrada) && composicaoAtual.variaveis_entrada.length > 0
+                ? composicaoAtual.variaveis_entrada
+                : [{ nome: 'quantidade', label: `Quantidade (${composicaoAtual.unidade_medicao})`, unidade: composicaoAtual.unidade_medicao }];
+
+        if (composicaoAtual.unidade_medicao === 'm²' || raw.some((v) => v.nome === 'area')) {
+            const extras = raw.filter((v) => !['area', 'quantidade', 'comprimento', 'largura'].includes(v.nome));
+            return [
+                { nome: 'comprimento', label: 'Comprimento', unidade: 'm' },
+                { nome: 'largura', label: 'Largura', unidade: 'm' },
+                ...extras,
+            ];
         }
-        return [{ nome: 'quantidade', label: `Quantidade (${composicaoAtual.unidade_medicao})`, unidade: composicaoAtual.unidade_medicao }];
+        return raw;
     }, [composicaoAtual]);
 
     const handleVincularInsumoPublicado = (itemKey, insumoId, isRecursoMedido = false) => {
@@ -493,16 +702,78 @@ export default function ValoracaoTab({
         toast.info('Conversão iniciada', 'Selecione a composição e informe os quantitativos para substituir a estimativa preliminar.');
     };
 
-    const handleNovaVersao = (val) => {
-        setVersaoAlvo((val.versao || 1) + 1);
-        setValoracaoAnteriorId(val.id);
+    const handleReabrir = (val, comoNovaVersao = false) => {
+        if (comoNovaVersao) {
+            setVersaoAlvo((val.versao || 1) + 1);
+            setValoracaoAnteriorId(val.id);
+        } else {
+            setVersaoAlvo(val.versao || 1);
+            setValoracaoAnteriorId(null);
+        }
         setNatureza(val.natureza);
         setDescricao(val.descricao || '');
         setDocumento(val.documento_comprobatorio || '');
+        setRecursoId(val.recurso_id || '');
+        setRelatorioId(val.relatorio_id || '');
+        setItemOrigemId(val.item_origem_id || '');
+        setItemOrigemTipo(val.item_origem_tipo || '');
         if (val.composicao_id) setComposicaoId(val.composicao_id);
-        setModoPreliminar(val.maturidade === 'preliminar');
-        toast.info('Nova versão', `Preparando versão ${(val.versao || 1) + 1} a partir da valoração devolvida.`);
+
+        const mem = Array.isArray(val.memoria) ? val.memoria[0]?.memoria_json : val.memoria?.memoria_json;
+        const snap = Array.isArray(val.snapshot) ? val.snapshot[0] : val.snapshot;
+        if (val.maturidade === 'preliminar') {
+            setModoPreliminar(true);
+            setPreliminar({
+                metodologia: mem?.estimativa_preliminar?.metodologia || '',
+                quantitativos_texto: mem?.estimativa_preliminar?.quantitativos_texto || '',
+                justificativa: mem?.estimativa_preliminar?.justificativa || '',
+                valor_estimado: String(val.valor_total || ''),
+            });
+        } else {
+            setModoPreliminar(false);
+            if (mem?.variaveis) setQuantitativos(mem.variaveis);
+            const modo = val.modo_composicao || mem?.modo_composicao || 'padronizada';
+            setModoComposicao(modo);
+            if (modo === 'recursos_medidos' && Array.isArray(snap?.precos_snapshot)) {
+                setRecursosMedidos(
+                    snap.precos_snapshot.map((r, idx) => ({
+                        id: r.id || `rec-${idx}`,
+                        descricao: r.descricao || r.item || '',
+                        papel: r.papel || 'mao_de_obra',
+                        unidade: r.unidade || 'h',
+                        quantidade_unitaria: String(r.quantidade_unitaria ?? r.quantidade ?? '1'),
+                        horas: String(r.horas ?? r.multiplicador ?? '1'),
+                        preco_unitario: String(r.preco_unitario ?? ''),
+                        fonte: r.fonte || '',
+                        competencia: r.competencia || '',
+                        regime: r.regime || 'nao_aplicavel',
+                    }))
+                );
+            } else if (Array.isArray(snap?.precos_snapshot)) {
+                const mapPrecos = {};
+                for (const p of snap.precos_snapshot) {
+                    if (p.item) {
+                        mapPrecos[p.item] = {
+                            valor: String(p.valor ?? ''),
+                            fonte: p.fonte || '',
+                            competencia: p.competencia || '',
+                            regime: p.regime || 'nao_aplicavel',
+                            unidade: p.unidade || '',
+                        };
+                    }
+                }
+                setPrecosManuais(mapPrecos);
+            }
+        }
+        toast.info(
+            comoNovaVersao ? 'Nova versão' : 'Rascunho reaberto',
+            comoNovaVersao
+                ? `Preparando versão ${(val.versao || 1) + 1} a partir da valoração devolvida.`
+                : 'Dados da valoração carregados no formulário para edição.'
+        );
     };
+
+    const handleNovaVersao = (val) => handleReabrir(val, true);
 
     const handleSincronizarOffline = async () => {
         const res = await sincronizarRascunhosOffline();
@@ -553,35 +824,67 @@ export default function ValoracaoTab({
                             <h3 className="text-xs font-black text-slate-900 uppercase">Vínculo com Relatório Setorial (REDAP)</h3>
                             <select
                                 value={relatorioId}
-                                onChange={(e) => setRelatorioId(e.target.value)}
+                                onChange={(e) => {
+                                    setRelatorioId(e.target.value);
+                                    setItemOrigemId('');
+                                    setItemOrigemTipo('');
+                                }}
                                 className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs"
                             >
                                 <option value="">Lançamento direto no evento (operação geral)</option>
                                 {relatoriosSetoriais.map((r) => (
                                     <option key={r.id} value={r.id}>
-                                        {r.secretaria || r.orgao_responsavel} ({r.status || 'rascunho'})
+                                        {r.secretaria_nome || r.secretaria_key} ({r.status || 'rascunho'})
                                     </option>
                                 ))}
                             </select>
                             {relatorioId && (
-                                <div className="grid grid-cols-2 gap-2">
-                                    <select
-                                        value={itemOrigemTipo}
-                                        onChange={(e) => setItemOrigemTipo(e.target.value)}
-                                        className="h-9 px-2.5 rounded-xl border border-slate-200 text-xs"
-                                    >
-                                        <option value="">Tipo do item...</option>
-                                        <option value="dano">Dano material</option>
-                                        <option value="prejuizo">Prejuízo econômico</option>
-                                        <option value="recurso">Recurso mobilizado</option>
-                                        <option value="despesa">Despesa comprovada</option>
-                                    </select>
-                                    <input
-                                        placeholder="Item / referência no relatório"
-                                        value={itemOrigemId}
-                                        onChange={(e) => setItemOrigemId(e.target.value)}
-                                        className="h-9 px-3 rounded-xl border border-slate-200 text-xs"
-                                    />
+                                <div className="space-y-2">
+                                    {itensRelatorio.length > 0 && (
+                                        <select
+                                            value={itemOrigemId}
+                                            onChange={(e) => {
+                                                const selId = e.target.value;
+                                                setItemOrigemId(selId);
+                                                const found = itensRelatorio.find((it) => it.id === selId);
+                                                if (found) {
+                                                    setItemOrigemTipo(found.tipo);
+                                                    setNatureza(found.natureza);
+                                                    if (found.descricao) setDescricao(found.descricao);
+                                                    if (found.quantidade) {
+                                                        setQuantitativos((q) => ({ ...q, area: found.quantidade, quantidade: found.quantidade }));
+                                                    }
+                                                }
+                                            }}
+                                            className="w-full h-9 px-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800"
+                                        >
+                                            <option value="">Selecione o item do relatório setorial...</option>
+                                            {itensRelatorio.map((it) => (
+                                                <option key={`${it.tipo}-${it.id}`} value={it.id}>
+                                                    {it.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <select
+                                            value={itemOrigemTipo}
+                                            onChange={(e) => setItemOrigemTipo(e.target.value)}
+                                            className="h-8 px-2.5 rounded-xl border border-slate-200 text-[11px]"
+                                        >
+                                            <option value="">Tipo do item...</option>
+                                            <option value="dano">Dano material</option>
+                                            <option value="prejuizo">Prejuízo econômico</option>
+                                            <option value="recurso">Recurso mobilizado</option>
+                                            <option value="despesa">Despesa comprovada</option>
+                                        </select>
+                                        <input
+                                            placeholder="Ref. / ID do item"
+                                            value={itemOrigemId}
+                                            onChange={(e) => setItemOrigemId(e.target.value)}
+                                            className="h-8 px-3 rounded-xl border border-slate-200 text-[11px]"
+                                        />
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -720,22 +1023,52 @@ export default function ValoracaoTab({
 
                         {!modoPreliminar && modoComposicao === 'padronizada' && (
                             <>
-                                {variaveisDaComposicao.map((v) => (
-                                    <div key={v.nome}>
-                                        <label className="text-[11px] font-bold text-slate-600">{v.label || v.nome} ({v.unidade})</label>
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            value={quantitativos[v.nome] ?? ''}
-                                            onChange={(e) => setQuantitativos({ ...quantitativos, [v.nome]: e.target.value })}
-                                            className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs mt-1"
-                                        />
-                                    </div>
-                                ))}
+                                {variaveisDaComposicao.map((v) => {
+                                    const lbl = v.label || v.nome;
+                                    const suffix = v.unidade && !lbl.includes(`(${v.unidade})`) ? ` (${v.unidade})` : '';
+                                    return (
+                                        <div key={v.nome}>
+                                            <label className="text-[11px] font-bold text-slate-600">{lbl}{suffix}</label>
+                                            <DecimalMaskInput
+                                                placeholder="0,00"
+                                                value={quantitativos[v.nome] ?? ''}
+                                                onChange={(val) => {
+                                                    setQuantitativos((prev) => {
+                                                        const next = { ...prev, [v.nome]: val };
+                                                        if (v.nome === 'comprimento' || v.nome === 'largura') {
+                                                            delete next.area;
+                                                            delete next.quantidade;
+                                                        }
+                                                        return next;
+                                                    });
+                                                }}
+                                                className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs font-bold font-mono mt-1"
+                                            />
+                                        </div>
+                                    );
+                                })}
+                                {(composicaoAtual?.unidade_medicao === 'm²' || variaveisDaComposicao.some((v) => v.nome === 'comprimento')) &&
+                                    quantitativos.comprimento &&
+                                    quantitativos.largura && (
+                                        <p className="text-[11px] font-bold text-[#122e65] bg-blue-50 px-3 py-1.5 rounded-xl">
+                                            Área calculada: {formatDecimalBR(quantitativos.comprimento)} m × {formatDecimalBR(quantitativos.largura)} m ={' '}
+                                            {formatDecimalBR(Number(quantitativos.comprimento) * Number(quantitativos.largura))} m²
+                                        </p>
+                                    )}
 
                                 {composicaoAtual?.itens?.length > 0 && (
                                     <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                                        <p className="text-[11px] font-bold text-slate-500">Preços unitários dos insumos (R$)</p>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="text-[11px] font-bold text-slate-500">Preços unitários dos insumos (R$)</p>
+                                            <button
+                                                type="button"
+                                                disabled={buscandoNeonAuto}
+                                                onClick={handlePreencherTodosViaNeon}
+                                                className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#122e65] text-[11px] font-bold hover:bg-blue-100 disabled:opacity-50"
+                                            >
+                                                {buscandoNeonAuto ? 'Buscando...' : 'Auto-preencher via Neon'}
+                                            </button>
+                                        </div>
                                         {composicaoAtual.itens.map((it) => {
                                             const entry = precosManuais[it.id] || {};
                                             return (
@@ -744,11 +1077,22 @@ export default function ValoracaoTab({
                                                         <span className="text-xs font-semibold text-slate-800 truncate">
                                                             {it.descricao_item} ({it.unidade}) · coef {it.coeficiente}
                                                         </span>
-                                                        {(!entry.valor || entry.valor === '') && (
-                                                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
-                                                                Pendente
-                                                            </span>
-                                                        )}
+                                                        <div className="flex items-center gap-1 shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                disabled={buscandoNeonAuto}
+                                                                onClick={() => handleBuscarNeonItem(it, false)}
+                                                                className="px-1.5 py-0.5 rounded bg-blue-100 text-[#122e65] text-[10px] font-bold hover:bg-blue-200"
+                                                                title="Buscar e aplicar preço oficial do Neon para este insumo"
+                                                            >
+                                                                Neon
+                                                            </button>
+                                                            {(!entry.valor || entry.valor === '') && (
+                                                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                                                    Pendente
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                     {insumosPublicados.length > 0 && (
                                                         <select
@@ -1142,6 +1486,15 @@ export default function ValoracaoTab({
                                                     className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 text-[#122e65] font-bold hover:bg-blue-100"
                                                 >
                                                     <ArrowRightLeft size={12} /> Converter
+                                                </button>
+                                            )}
+                                            {v.status_ciclo === 'rascunho' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleReabrir(v, false)}
+                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200"
+                                                >
+                                                    Reabrir
                                                 </button>
                                             )}
                                             {(v.status_ciclo === 'rascunho' || v.status_ciclo === 'devolvida') && (

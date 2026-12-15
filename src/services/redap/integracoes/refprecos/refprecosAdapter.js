@@ -27,24 +27,32 @@ export async function buscarValoracoesParaRedap({
 
     try {
         let valoracoes = null;
-        try {
-            const params = new URLSearchParams({
-                origem_sistema: 'REDAP',
-                origem_tipo: origemTipo,
-                origem_id: String(eventoId),
-            });
-            const headers = {};
-            if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+        let token = accessToken;
+        if (!token && supabase?.auth?.getSession) {
+            const { data: sessData } = await supabase.auth.getSession();
+            token = sessData?.session?.access_token || null;
+        }
 
-            const resp = await fetch(`/api/refprecos/v1/valoracoes?${params.toString()}`, { headers });
-            const raw = await resp.text();
-            if (resp.ok) {
-                const json = JSON.parse(raw);
-                valoracoes = json.valoracoes || [];
+        if (token) {
+            try {
+                const params = new URLSearchParams({
+                    origem_sistema: 'REDAP',
+                    origem_tipo: origemTipo,
+                    origem_id: String(eventoId),
+                });
+                const resp = await fetch(`/api/refprecos/v1/valoracoes?${params.toString()}`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                const raw = await resp.text();
+                if (resp.ok) {
+                    const json = JSON.parse(raw);
+                    if (Array.isArray(json.valoracoes) && json.valoracoes.length > 0) {
+                        valoracoes = json.valoracoes;
+                    }
+                }
+            } catch {
+                valoracoes = null;
             }
-        } catch {
-            // Fallback para consulta direta ao Supabase com RLS do tenant
-            valoracoes = null;
         }
 
         if (valoracoes === null) {

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
     Users, Wrench, DollarSign, Plus, Trash2, Info, MapPin,
-    ClipboardList, X, ChevronDown, ChevronUp
+    ClipboardList, X, ChevronDown, ChevronUp, Calculator
 } from 'lucide-react';
 import { SITUACAO_INFORMACAO, formatBRL } from '../../../utils/redapModelsConfig';
 import BairrosMultiSelectModal from './BairrosMultiSelectModal';
@@ -168,6 +168,7 @@ const AtuacaoOrgaoSection = ({
     situacao,
     onChangeSituacao,
     readOnly = false,
+    onValorarAcao = null,
 }) => {
     const [bairrosModalAcaoId, setBairrosModalAcaoId] = useState(null);
     const [collapsedMap, setCollapsedMap] = useState({});
@@ -469,6 +470,16 @@ const AtuacaoOrgaoSection = ({
                                                 >
                                                     {isCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
                                                 </button>
+                                                {!readOnly && onValorarAcao && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onValorarAcao(acao)}
+                                                        className="px-2 py-1 rounded-lg bg-[#122e65] text-white text-[10px] font-bold hover:bg-[#193d82] inline-flex items-center gap-1"
+                                                        title="Valorar recursos mobilizados desta ação"
+                                                    >
+                                                        <Calculator size={12} /> Valorar
+                                                    </button>
+                                                )}
                                                 {!readOnly && (
                                                     <button
                                                         type="button"

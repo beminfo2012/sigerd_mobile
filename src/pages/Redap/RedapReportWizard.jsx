@@ -24,6 +24,7 @@ import {
     formatBRL,
 } from '../../utils/redapModelsConfig';
 import AtuacaoOrgaoSection from './components/AtuacaoOrgaoSection';
+import ValoracaoRapidaModal from './components/ValoracaoRapidaModal';
 import CurrencyInput from './components/CurrencyInput';
 import { compressImage } from '../../utils/imageOptimizer';
 import { useToast } from '../../components/ToastNotification';
@@ -62,6 +63,7 @@ const RedapReportWizard = () => {
     const [recursos, setRecursos] = useState([]);
     const [despesas, setDespesas] = useState([]);
     const [valoracoesItem, setValoracoesItem] = useState([]);
+    const [valoracaoModalCtx, setValoracaoModalCtx] = useState(null);
 
     const abrirValoracaoItem = ({ tipo, itemId, itemDescricao, natureza, quantidade }) => {
         const params = new URLSearchParams({
@@ -110,10 +112,12 @@ const RedapReportWizard = () => {
                     }
                 }
 
-                const [events, models] = await Promise.all([
+                const [events, models, refRes] = await Promise.all([
                     redapService.getActiveEvents(),
                     redapV3.listRedapModels(),
+                    buscarValoracoesParaRedap({ tenantId: user?.tenant_id, eventoId: bundle.report.evento_id }),
                 ]);
+                setValoracoesItem(refRes?.valoracoes || []);
                 const ev = (events || []).find(e => e.id === bundle.report.evento_id) || null;
                 const mod = getModelForSecretaria(bundle.report.secretaria_key, models);
 
@@ -1128,6 +1132,27 @@ const RedapReportWizard = () => {
                                                             onChange={(val) => updateDano(d.id, 'valor_estimado', val)}
                                                             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-black text-right outline-none"
                                                         />
+                                                        {(() => {
+                                                            const vinc = valoracoesItem.find((v) => v.item_origem_id === d.id && v.status_ciclo !== 'revogada');
+                                                            if (!vinc) return null;
+                                                            const isVal = vinc.status_ciclo === 'validada';
+                                                            return (
+                                                                <div className="mt-1 flex items-center justify-end gap-1.5">
+                                                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${isVal ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                                                                        {isVal ? 'Validada' : vinc.status_ciclo}: {formatBRL(Number(vinc.valor_total || 0))}
+                                                                    </span>
+                                                                    {!isReadOnly && Number(d.valor_estimado || 0) !== Number(vinc.valor_total || 0) && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => updateDano(d.id, 'valor_estimado', Number(vinc.valor_total || 0))}
+                                                                            className="text-[10px] font-bold text-[#122e65] underline"
+                                                                        >
+                                                                            Aplicar
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })()}
                                                     </div>
                                                 </div>
 
@@ -1147,16 +1172,16 @@ const RedapReportWizard = () => {
                                                         <button
                                                             type="button"
                                                             onClick={() =>
-                                                                abrirValoracaoItem({
+                                                                setValoracaoModalCtx({
                                                                     tipo: 'dano',
-                                                                    itemId: d.id,
-                                                                    itemDescricao: d.item || d.descricao || d.categoria,
+                                                                    item: d,
                                                                     natureza: 'DANO',
-                                                                    quantidade: d.quantidade_danificada || d.quantidade_destruida || d.quantidade,
+                                                                    evento: event,
+                                                                    report,
                                                                 })
                                                             }
                                                             className="px-2.5 py-2 rounded-xl bg-[#122e65] text-white text-[11px] font-bold hover:bg-[#193d82] inline-flex items-center gap-1 shrink-0"
-                                                            title="Valorar este dano no módulo de Referenciais de Preços"
+                                                            title="Valorar este dano via modal automático"
                                                         >
                                                             <Calculator size={13} /> Valorar
                                                         </button>
@@ -1727,6 +1752,15 @@ const RedapReportWizard = () => {
                         equipes={equipes}
                         setEquipes={(fn) => { markDirty(); setEquipes(fn); }}
                         recursos={recursos}
+                        onValorarAcao={(acao) =>
+                            setValoracaoModalCtx({
+                                tipo: 'recurso',
+                                item: acao,
+                                natureza: 'RESP',
+                                evento: event,
+                                report,
+                            })
+                        }
                         setRecursos={(fn) => { markDirty(); setRecursos(fn); }}
                         despesas={despesas}
                         setDespesas={(fn) => { markDirty(); setDespesas(fn); }}
@@ -2036,6 +2070,37 @@ const RedapReportWizard = () => {
                     </button>
                 )}
             </div>
+
+            <ValoracaoRapidaModal
+                open={Boolean(valoracaoModalCtx)}
+                onClose={() => setValoracaoModalCtx(null)}
+                itemContext={valoracaoModalCtx}
+                user={user}
+                onValorAplicado={({ valor, estadoDano, valoracao }) => {
+                    if (valoracaoModalCtx?.tipo === 'dano' && valoracaoModalCtx?.item?.id) {
+                        const d = valoracaoModalCtx.item;
+                        updateDano(d.id, 'valor_estimado', valor);
+                        if (estadoDano === 'destruida' && !d.quantidade_destruida && !d.quantidade_danificada) {
+                            updateDano(d.id, 'quantidade_destruida', 1);
+                        } else if (estadoDano === 'danificada' && !d.quantidade_danificada && !d.quantidade_destruida) {
+                            updateDano(d.id, 'quantidade_danificada', 1);
+                        }
+                    }
+                    if (valoracao) {
+                        setValoracoesItem((prev) => [valoracao, ...prev.filter((v) => v.id !== valoracao.id)]);
+                    }
+                }}
+                onAbrirAvancado={(ctx) => {
+                    setValoracaoModalCtx(null);
+                    abrirValoracaoItem({
+                        tipo: ctx.tipo,
+                        itemId: ctx.item?.id,
+                        itemDescricao: ctx.item?.item || ctx.item?.descricao || ctx.item?.titulo || '',
+                        natureza: ctx.natureza,
+                        quantidade: ctx.item?.quantidade_danificada || ctx.item?.quantidade_destruida || ctx.item?.quantidade,
+                    });
+                }}
+            />
         </div>
     );
 };

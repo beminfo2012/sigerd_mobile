@@ -31,6 +31,47 @@ export function isComposicaoCalculavel(composicao) {
 }
 
 /**
+ * Mapeia automaticamente um item do REDAP (descrição/nome) para a composição correspondente do catálogo.
+ */
+export function mapearItemParaComposicao(texto, composicoes = []) {
+    if (!texto || !Array.isArray(composicoes) || composicoes.length === 0) return null;
+    const norm = String(texto)
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+
+    const regras = [
+        { test: () => norm.includes('ponte') && norm.includes('madeira'), codigo: 'EST-001' },
+        { test: () => norm.includes('ponte') || norm.includes('passarela') || norm.includes('viaduto'), codigo: 'EST-002' },
+        { test: () => norm.includes('muro') || norm.includes('contencao') || norm.includes('arrimo') || norm.includes('gabiao'), codigo: 'EST-003' },
+        { test: () => (norm.includes('bueiro') || norm.includes('galeria')) && norm.includes('limp'), codigo: 'DRE-002' },
+        { test: () => norm.includes('bueiro') || norm.includes('galeria') || norm.includes('aduela'), codigo: 'EST-004' },
+        { test: () => norm.includes('escola') || norm.includes('cmei') || norm.includes('hospital') || norm.includes('ubs') || norm.includes('cras') || norm.includes('creas') || norm.includes('edificac') || norm.includes('predio') || norm.includes('abrigo'), codigo: 'EST-005' },
+        { test: () => norm.includes('paviment') || norm.includes('asfalto') || norm.includes('calcamento') || norm.includes('bloquete'), codigo: 'EST-006' },
+        { test: () => norm.includes('barreira') || norm.includes('deslizamento') || norm.includes('escorregamento'), codigo: 'DES-001' },
+        { test: () => norm.includes('estrada') && (norm.includes('desobstruc') || norm.includes('vicinal')), codigo: 'DES-002' },
+        { test: () => norm.includes('estrada') || norm.includes('via nao pavimentada'), codigo: 'VIA-001' },
+        { test: () => norm.includes('rocha') || norm.includes('bloco'), codigo: 'DES-003' },
+        { test: () => norm.includes('encosta') || norm.includes('talude'), codigo: 'DES-004' },
+        { test: () => norm.includes('lama') || norm.includes('sedimento'), codigo: 'LIM-003' },
+        { test: () => norm.includes('arvore') || norm.includes('galho'), codigo: 'LIM-004' },
+        { test: () => norm.includes('limpeza'), codigo: 'LIM-001' },
+        { test: () => norm.includes('bombeamento'), codigo: 'DRE-001' },
+        { test: () => norm.includes('cesta'), codigo: 'HUM-001' },
+        { test: () => norm.includes('agua potavel'), codigo: 'HUM-002' },
+        { test: () => norm.includes('higiene'), codigo: 'HUM-003' },
+    ];
+
+    for (const r of regras) {
+        if (r.test()) {
+            const found = composicoes.find((c) => c.codigo === r.codigo && isComposicaoCalculavel(c).elegivel);
+            if (found) return found;
+        }
+    }
+    return null;
+}
+
+/**
  * Lista composições ativas (central + municipal visíveis ao tenant).
  */
 export async function listarComposicoes({ grupo = '', escopo = '', situacao = 'ativa', busca = '' } = {}) {

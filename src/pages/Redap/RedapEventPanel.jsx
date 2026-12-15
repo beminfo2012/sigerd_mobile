@@ -524,46 +524,6 @@ const RedapEventPanel = () => {
                     </div>
                 </div>
             )}
-
-            {/* CONSOLIDADO DE VALORAÇÕES REFERENCIADAS (DANO / PREJ / RESP / DESP) */}
-            {refprecosInfo?.totais && (
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                            <Calculator size={16} className="text-[#122e65]" />
-                            <h2 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                                Consolidado de Custos e Danos Valorados (Referenciais)
-                            </h2>
-                        </div>
-                        {Number(refprecosInfo.totais.RESP?.sobreposicao_abatida || 0) > 0 && (
-                            <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full">
-                                Sobreposição RESP × DESP abatida: R$ {refprecosInfo.totais.RESP.sobreposicao_abatida}
-                            </span>
-                        )}
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        {['DANO', 'PREJ', 'RESP', 'DESP'].map((nat) => {
-                            const b = refprecosInfo.totais[nat] || { validado: '0.00', nao_validado: '0.00', itens_validados: 0, itens_nao_validados: 0 };
-                            return (
-                                <div key={nat} className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[10px] font-black text-slate-500">{nat}</span>
-                                        <span className="text-[10px] font-bold text-emerald-700">{b.itens_validados} validada(s)</span>
-                                    </div>
-                                    <p className="text-base font-black text-slate-900 dark:text-white mt-0.5">
-                                        {formatBRL(Number(b.validado || 0))}
-                                    </p>
-                                    {b.itens_nao_validados > 0 && (
-                                        <p className="text-[10px] text-amber-700 font-semibold">
-                                            Pendente/Preliminar ({b.itens_nao_validados}): {formatBRL(Number(b.nao_validado || 0))}
-                                        </p>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
             {/* Modal de Alerta — Secretarias pendentes de aprovação antes de gerar Consolidado */}
             {showConsolidadoAlert && (() => {
                 const aprovadosList = activeReports.filter(r => r.status === 'APROVADO');

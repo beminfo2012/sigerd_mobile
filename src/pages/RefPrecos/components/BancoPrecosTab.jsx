@@ -708,7 +708,7 @@ export default function BancoPrecosTab({ tenantId, userProfile, perfilEfetivo })
                                         <td className="px-3 py-2 text-slate-600">{item.description}</td>
                                         <td className="px-3 py-2 text-slate-500">{item.unit}</td>
                                         <td className="px-3 py-2 text-slate-500">
-                                            {item.current_base_date || '---'}
+                                            {item.current_base_date ? String(item.current_base_date).slice(0, 7) : '---'}
                                             <span className="block text-[10px]">
                                                 {item.current_is_desonerado ? 'Desonerado' : 'Não desonerado'}
                                             </span>

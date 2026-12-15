@@ -79,6 +79,7 @@ export function calcularValoracao({
     permitirPendencias = false,
     modoComposicao = null,
     recursosMedidos = null,
+    fatorComprometimento = '1',
 }) {
     if (!NATUREZAS_VALIDAS.has(natureza)) {
         throw new Error(`Natureza inválida: "${natureza}". Use DANO, PREJ, RESP ou DESP.`);
@@ -394,11 +395,19 @@ export function calcularValoracao({
         }
 
         // Cálculo padrão por variável de quantidade + coeficiente
-        if (rawQty === undefined || rawQty === null || rawQty === '') {
-            throw new Error(`Variável obrigatória "${varName}" não informada para o item "${item.descricao_item}".`);
-        }
+        const effQty = (rawQty === undefined || rawQty === null || rawQty === '')
+            ? (permitirPendencias ? '0' : (() => { throw new Error(`Variável obrigatória "${varName}" não informada para o item "${item.descricao_item}".`); })())
+            : rawQty;
 
-        const qtdEfetiva = multiplyDecimal(rawQty, coef);
+        const fatorCompScaled = parseDecimalToScaled(fatorComprometimento ?? '1');
+        if (fatorCompScaled <= 0n || fatorCompScaled > parseDecimalToScaled('1')) {
+            throw new Error('Fator de comprometimento deve estar entre 0 (exclusivo) e 1 (100%).');
+        }
+        const qtdBaseCoef = multiplyDecimal(effQty, coef);
+        const qtdEfetiva = fatorCompScaled === parseDecimalToScaled('1')
+            ? qtdBaseCoef
+            : multiplyDecimal(qtdBaseCoef, fatorCompScaled);
+        const pctComp = Math.round(Number(fatorComprometimento ?? 1) * 100);
         const qtdZerada = qtdEfetiva === 0n;
         let precoUnitReaj = multiplyDecimal(preco.valor, fatorReajusteScaled);
 
@@ -429,7 +438,9 @@ export function calcularValoracao({
             fonte: preco.fonte,
             competencia: preco.competencia,
             regime: preco.regime || 'nao_aplicavel',
-            formula: `${formatScaled(parseDecimalToScaled(rawQty), 2)} × ${formatScaled(parseDecimalToScaled(coef), 4)} = ${formatScaled(qtdEfetiva, 2)} ${item.unidade}`,
+            formula: pctComp < 100
+                ? `${formatScaled(parseDecimalToScaled(effQty), 2)} × ${formatScaled(parseDecimalToScaled(coef), 4)} × ${pctComp}% = ${formatScaled(qtdEfetiva, 2)} ${item.unidade}`
+                : `${formatScaled(parseDecimalToScaled(effQty), 2)} × ${formatScaled(parseDecimalToScaled(coef), 4)} = ${formatScaled(qtdEfetiva, 2)} ${item.unidade}`,
             quantidade: formatScaled(qtdEfetiva, 2),
             coeficiente: formatScaled(parseDecimalToScaled(coef), 4),
             preco_unitario: formatScaled(precoUnitReaj, 2),
@@ -461,6 +472,7 @@ export function calcularValoracao({
             regime_encargos: bdiCfg?.regime_encargos || null,
             bdi_percentual: bdiPermitidoNaNatureza ? formatScaled(bdiPct, 2) : '0.00',
             reajuste: reajuste ? { ...reajuste } : null,
+            fator_comprometimento: String(fatorComprometimento ?? '1'),
         },
         linhas: linhasMemoria,
         pendencias_preco: pendenciasPreco,

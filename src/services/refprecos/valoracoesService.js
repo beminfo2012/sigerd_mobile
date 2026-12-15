@@ -47,6 +47,7 @@ export async function criarValoracaoComCalculo({
     valoracaoAnteriorId = null,
     convertidaDePreliminarId = null,
     valorManualPrevalece = null,
+    fatorComprometimento = '1',
 }) {
     if (chaveIdempotencia) {
         const { data: existente } = await supabase
@@ -75,6 +76,7 @@ export async function criarValoracaoComCalculo({
         permitirPendencias,
         modoComposicao,
         recursosMedidos,
+        fatorComprometimento,
     });
 
     const { data: valoracao, error: valErr } = await supabase
@@ -364,6 +366,27 @@ export async function validarValoracao({ valoracaoId, validadoPor, validadoPorNo
         usuarioNome: validadoPorNome,
         dadosNovos: { status_ciclo: 'validada', validado_em: agora },
     });
+
+    // Propagação automática para o item do relatório setorial REDAP vinculado (quando aplicável)
+    if (
+        valoracao.origem_sistema === 'REDAP' &&
+        valoracao.item_origem_id &&
+        valoracao.valor_manual_prevalece !== true &&
+        /^[0-9a-f-]{36}$/i.test(String(valoracao.item_origem_id))
+    ) {
+        try {
+            const valNum = Number(valoracao.valor_total || 0);
+            if (valoracao.item_origem_tipo === 'dano') {
+                await supabase.from('redap_danos').update({ valor_estimado: valNum }).eq('id', valoracao.item_origem_id);
+            } else if (valoracao.item_origem_tipo === 'prejuizo') {
+                await supabase.from('redap_prejuizos').update({ valor_estimado: valNum }).eq('id', valoracao.item_origem_id);
+            } else if (valoracao.item_origem_tipo === 'despesa') {
+                await supabase.from('redap_despesas').update({ valor: valNum }).eq('id', valoracao.item_origem_id);
+            }
+        } catch (propErr) {
+            console.warn('[refprecos] Falha não-bloqueante ao propagar valor para item REDAP:', propErr.message);
+        }
+    }
 
     return valoracao;
 }

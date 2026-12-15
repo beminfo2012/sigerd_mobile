@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { calcularValoracao } from '../motorCalculo.js';
 import { totalizarPorNatureza } from '../totalizador.js';
-import { isComposicaoCalculavel } from '../catalogoService.js';
+import { isComposicaoCalculavel, mapearItemParaComposicao } from '../catalogoService.js';
 import { conferirItensImportacao } from '../importacaoValidator.js';
 import { consolidarValoracoesRedap } from '../../redap/integracoes/refprecos/refprecosAdapter.js';
 import apiHandler from '../../../../api/refprecos.js';
@@ -250,5 +250,89 @@ describe('Homologação REDAP — Valoração de Custos e Danos', () => {
         expect(isComposicaoCalculavel({ situacao: 'ativa', calculavel: true, grupo: 'EST', itens: [] }).elegivel).toBe(false);
         expect(isComposicaoCalculavel({ situacao: 'ativa', calculavel: false, grupo: 'SER', itens: [] }).elegivel).toBe(false);
         expect(isComposicaoCalculavel(compEst001).elegivel).toBe(true);
+    });
+
+    it('Cenário 8: Queda de barreira (DES-001) calcula horas de máquinas e empolamento automaticamente', () => {
+        const compDes001 = {
+            id: 'des-001-id',
+            codigo: 'DES-001',
+            versao: 1,
+            grupo: 'DES',
+            descricao: 'Remoção de barreira em estrada',
+            unidade_medicao: 'm³',
+            tipo_volume: 'corte',
+            tipo_calculo: 'volume_empolado',
+            calculavel: true,
+            situacao: 'ativa',
+            itens: [
+                { id: 'd1', descricao_item: 'Escavadeira hidráulica (h)', unidade: 'h', coeficiente: '1.000000', variavel_quantidade: 'horas_escavadeira' },
+                { id: 'd2', descricao_item: 'Caminhão caçamba (h)', unidade: 'h', coeficiente: '1.000000', variavel_quantidade: 'horas_caminhao' },
+                { id: 'd3', descricao_item: 'Destinação de resíduos (m³)', unidade: 'm³', coeficiente: '1.000000', variavel_quantidade: 'volume_empolado' },
+            ],
+        };
+        const precosDes001 = {
+            d1: { valor: '250.00', fonte: 'SICRO-ES', competencia: '2026-11', unidade: 'h' },
+            d2: { valor: '150.00', fonte: 'SICRO-ES', competencia: '2026-11', unidade: 'h' },
+            d3: { valor: '20.00', fonte: 'Tabela Municipal', competencia: '2026-11', unidade: 'm³' },
+        };
+
+        // Com horas + volume no corte (empolamento 1.25 -> 100 * 1.25 = 125 m³)
+        const memCompleta = calcularValoracao({
+            composicao: compDes001,
+            itens: compDes001.itens,
+            quantitativos: { horas_escavadeira: '8', horas_caminhao: '10', volume_corte: '100', fator_empolamento: '1.25' },
+            precosPorItem: precosDes001,
+            natureza: 'RESP',
+        });
+        expect(memCompleta.variaveis.volume_empolado).toBe('125.0000');
+        expect(memCompleta.linhas[0].subtotal).toBe('2000.00'); // 8 * 250
+        expect(memCompleta.linhas[1].subtotal).toBe('1500.00'); // 10 * 150
+        expect(memCompleta.linhas[2].subtotal).toBe('2500.00'); // 125 * 20
+        expect(memCompleta.total).toBe('6000.00');
+
+        // Prévia apenas com horas de máquinas informadas (sem volume_corte ainda)
+        const memSoMaquinas = calcularValoracao({
+            composicao: compDes001,
+            itens: compDes001.itens,
+            quantitativos: { horas_escavadeira: '8', horas_caminhao: '10' },
+            precosPorItem: precosDes001,
+            natureza: 'RESP',
+            permitirPendencias: true,
+        });
+        expect(memSoMaquinas.total).toBe('3500.00');
+    });
+
+    it('Mapeador automático identifica composição pelo nome do item REDAP', () => {
+        const catalogoMock = [
+            { ...compEst001, codigo: 'EST-001' },
+            { id: 'des1', codigo: 'DES-001', situacao: 'ativa', calculavel: true, grupo: 'DES', itens: [{ id: 'x' }] },
+            { id: 'est5', codigo: 'EST-005', situacao: 'ativa', calculavel: true, grupo: 'EST', itens: [{ id: 'y' }] },
+        ];
+        expect(mapearItemParaComposicao('Pontes de madeira', catalogoMock)?.codigo).toBe('EST-001');
+        expect(mapearItemParaComposicao('Queda de barreira na estrada', catalogoMock)?.codigo).toBe('DES-001');
+        expect(mapearItemParaComposicao('Escola Municipal danificada', catalogoMock)?.codigo).toBe('EST-005');
+    });
+
+    it('Danificada (parcial 40%) calcula proporcionalmente menor que Destruída (perda total 100%)', () => {
+        const memDestruida = calcularValoracao({
+            composicao: compEst001,
+            itens: compEst001.itens,
+            quantitativos: { area: '30' },
+            precosPorItem: precosEst001,
+            natureza: 'DANO',
+            fatorComprometimento: '1',
+        });
+        const memDanificada = calcularValoracao({
+            composicao: compEst001,
+            itens: compEst001.itens,
+            quantitativos: { area: '30' },
+            precosPorItem: precosEst001,
+            natureza: 'DANO',
+            fatorComprometimento: '0.40',
+        });
+        expect(memDestruida.total).toBe('12756.00');
+        expect(memDanificada.total).toBe('5102.40');
+        expect(memDanificada.parametros_aplicados.fator_comprometimento).toBe('0.40');
+        expect(memDanificada.linhas[0].formula).toContain('40%');
     });
 });
