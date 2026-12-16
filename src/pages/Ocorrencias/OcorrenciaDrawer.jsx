@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, Edit2, Printer, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
+import { X, Edit2, Printer, ZoomIn, ZoomOut, RotateCcw, ArrowRightCircle, Building2, Calendar } from 'lucide-react';
 import OcorrenciasPrint from './OcorrenciasPrint';
 import { getOcorrenciaById } from '../../services/ocorrenciasDb';
+import { resolverProximaAcao } from '../../utils/ocorrenciaProximaAcao';
 
 const OcorrenciaDrawer = ({ ocorrencia, onClose, onEdit }) => {
     const [fullData, setFullData] = useState(null);
@@ -127,6 +128,46 @@ const OcorrenciaDrawer = ({ ocorrencia, onClose, onEdit }) => {
                     </button>
                 </div>
             </div>
+
+            {/* Bloco compacto: Próxima ação (antes do relatório) */}
+            {(() => {
+                const ref = fullData || ocorrencia;
+                const proxima = resolverProximaAcao(ref, ref?.despachos || []);
+                return (
+                    <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700 shrink-0 print:hidden">
+                        <div className="flex items-center gap-1.5 mb-1.5">
+                            <ArrowRightCircle size={14} className="text-[#122e65] dark:text-blue-400 shrink-0" />
+                            <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                                Próxima ação
+                            </span>
+                        </div>
+                        {proxima.providencia ? (
+                            <div className="space-y-1 text-xs">
+                                <p className="font-bold text-slate-900 dark:text-white leading-snug break-words">
+                                    {proxima.providencia}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                                    <span className="inline-flex items-center gap-1">
+                                        <Building2 size={12} className="text-slate-400 shrink-0" />
+                                        <strong className="font-semibold">Unidade responsável:</strong>{' '}
+                                        {proxima.unidade || 'Unidade não informada'}
+                                    </span>
+                                    {proxima.prazo && (
+                                        <span className="inline-flex items-center gap-1">
+                                            <Calendar size={12} className="text-slate-400 shrink-0" />
+                                            <strong className="font-semibold">Prazo:</strong> {proxima.prazo}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        ) : (
+                            <p className="text-xs text-slate-500 dark:text-slate-400 italic">
+                                Nenhuma providência registrada
+                            </p>
+                        )}
+                    </div>
+                );
+            })()}
 
             {/* Report content (scrollable) */}
             <div className="flex-1 overflow-y-auto overflow-x-auto">

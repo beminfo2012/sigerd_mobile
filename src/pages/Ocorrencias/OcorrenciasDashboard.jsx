@@ -15,6 +15,7 @@ import { Card } from '../../components/ui/Card';
 import OcorrenciaDrawer from './OcorrenciaDrawer';
 import { useExercicio } from '../../contexts/ExercicioContext';
 import { filterRecordsByExercicio } from '../../utils/exercicioUtils';
+import { agruparOcorrenciasPorLocalidade } from '../../utils/ocorrenciaProximaAcao';
 
 export const OCORRENCIA_STATUSES = {
     'Pendente': { label: 'Pendente', bg: 'bg-red-100', text: 'text-red-700', border: 'border-red-200' },
@@ -30,15 +31,28 @@ const OcorrenciasDashboard = () => {
     const { userProfile } = useContext(UserContext);
     const { exercicio } = useExercicio();
     const { toast } = useToast();
+    const filterStorageKey = `sigerd_ocorrencias_filtros_${userProfile?.tenant_id || 'default'}`;
+    const loadSavedFilters = () => {
+        try {
+            const raw = sessionStorage.getItem(filterStorageKey);
+            return raw ? JSON.parse(raw) : {};
+        } catch {
+            return {};
+        }
+    };
+    const savedFilters = loadSavedFilters();
+
     const [records, setRecords] = useState([]);
     const [noprers, setNoprers] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [searchTerm, setSearchTerm] = useState('');
+    const [searchTerm, setSearchTerm] = useState(savedFilters.searchTerm || '');
     const [showDeleteModal, setShowDeleteModal] = useState(false);
     const [recordToDelete, setRecordToDelete] = useState(null);
     const [statusModalRecord, setStatusModalRecord] = useState(null);
-    const [startDate, setStartDate] = useState('');
-    const [endDate, setEndDate] = useState('');
+    const [startDate, setStartDate] = useState(savedFilters.startDate || '');
+    const [endDate, setEndDate] = useState(savedFilters.endDate || '');
+    const [queueFilter, setQueueFilter] = useState(savedFilters.queueFilter || 'todas'); // 'todas' | 'pendentes'
+    const [groupByLocalidade, setGroupByLocalidade] = useState(Boolean(savedFilters.groupByLocalidade));
     const [showReportModal, setShowReportModal] = useState(false);
     const [reportMode, setReportMode] = useState('periodo'); // 'periodo' | 'todos'
     const [reportStartDate, setReportStartDate] = useState('');
@@ -173,9 +187,25 @@ const OcorrenciasDashboard = () => {
         }
     };
 
+    useEffect(() => {
+        try {
+            sessionStorage.setItem(
+                filterStorageKey,
+                JSON.stringify({ searchTerm, startDate, endDate, queueFilter, groupByLocalidade })
+            );
+        } catch {
+            // ignore storage errors
+        }
+    }, [filterStorageKey, searchTerm, startDate, endDate, queueFilter, groupByLocalidade]);
+
     const handleStatusChange = async (record, newStatus) => {
         try {
-            await saveOcorrenciaLocal({ ...record, status: newStatus });
+            const updated = { ...record, status: newStatus };
+            await saveOcorrenciaLocal(updated);
+            setRecords(prev => prev.map(r => (r.id === record.id || (r.ocorrencia_id && r.ocorrencia_id === record.ocorrencia_id)) ? updated : r));
+            if (selectedOcorrencia && (selectedOcorrencia.id === record.id || (selectedOcorrencia.ocorrencia_id && selectedOcorrencia.ocorrencia_id === record.ocorrencia_id))) {
+                setSelectedOcorrencia(updated);
+            }
             toast.success('Status atualizado com sucesso!');
             loadRecords();
         } catch (e) {
@@ -244,7 +274,7 @@ const OcorrenciasDashboard = () => {
 
     const [includeCrossYear, setIncludeCrossYear] = useState(false);
     const exercicioRecords = filterRecordsByExercicio(records, exercicio, 'ocorrencias', { includeCrossYearActive: includeCrossYear });
-    const filtered = filterByPeriod(exercicioRecords, startDate, endDate).filter(r => {
+    const baseFiltered = filterByPeriod(exercicioRecords, startDate, endDate).filter(r => {
         const search = searchTerm.toLowerCase();
         if (!search) return true;
         return (
@@ -255,6 +285,11 @@ const OcorrenciasDashboard = () => {
             (r.ocorrencia_id_format || '').toLowerCase().includes(search)
         );
     });
+    const pendentesCount = baseFiltered.filter(r => r.status === 'Pendente').length;
+    const filtered = queueFilter === 'pendentes'
+        ? baseFiltered.filter(r => r.status === 'Pendente')
+        : baseFiltered;
+    const groupedSections = groupByLocalidade ? agruparOcorrenciasPorLocalidade(filtered) : null;
 
     const openReportModal = () => {
         const todayStr = new Date().toISOString().split('T')[0];
@@ -419,6 +454,57 @@ const OcorrenciasDashboard = () => {
                     </div>
                 </div>
 
+                {/* Fila de Atendimento e Agrupamento por Localidade */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="inline-flex items-center bg-white dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm" role="group" aria-label="Fila de atendimento">
+                        <button
+                            type="button"
+                            aria-pressed={queueFilter === 'todas'}
+                            onClick={() => setQueueFilter('todas')}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all min-h-[38px] ${
+                                queueFilter === 'todas'
+                                    ? 'bg-[#122e65] text-white shadow-sm'
+                                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            }`}
+                        >
+                            Todas ({baseFiltered.length})
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={queueFilter === 'pendentes'}
+                            onClick={() => setQueueFilter('pendentes')}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 min-h-[38px] ${
+                                queueFilter === 'pendentes'
+                                    ? 'bg-red-600 text-white shadow-sm'
+                                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            }`}
+                        >
+                            <span>Pendentes</span>
+                            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                                queueFilter === 'pendentes'
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
+                            }`}>
+                                {pendentesCount}
+                            </span>
+                        </button>
+                    </div>
+
+                    <button
+                        type="button"
+                        aria-pressed={groupByLocalidade}
+                        onClick={() => setGroupByLocalidade(prev => !prev)}
+                        className={`px-3.5 py-2 rounded-2xl text-xs font-black border transition-all flex items-center gap-2 min-h-[40px] shadow-sm ${
+                            groupByLocalidade
+                                ? 'bg-blue-50 border-blue-500 text-blue-800 dark:bg-blue-900/30 dark:border-blue-400 dark:text-blue-200'
+                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'
+                        }`}
+                    >
+                        <MapPin size={14} className={groupByLocalidade ? 'text-blue-600' : 'text-slate-400'} />
+                        <span>Agrupar por localidade</span>
+                    </button>
+                </div>
+
                 {/* List */}
                 <div className="space-y-4">
                     {filtered.length === 0 ? (
@@ -426,8 +512,108 @@ const OcorrenciasDashboard = () => {
                             <div className="bg-slate-50 dark:bg-slate-900 w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-4 text-slate-200">
                                 <ShieldAlert size={40} />
                             </div>
-                            <h3 className="text-lg font-black text-slate-800 dark:text-white">Nenhum registro</h3>
-                            <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-2 px-10">Tudo limpo por aqui. Nenhuma ocorrência nestes critérios.</p>
+                            <h3 className="text-lg font-black text-slate-800 dark:text-white">
+                                {queueFilter === 'pendentes' ? 'Nenhuma ocorrência pendente' : 'Nenhum registro'}
+                            </h3>
+                            <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-2 px-10">
+                                {queueFilter === 'pendentes'
+                                    ? 'Não há ocorrências com situação Pendente para os filtros aplicados.'
+                                    : 'Tudo limpo por aqui. Nenhuma ocorrência nestes critérios.'}
+                            </p>
+                        </div>
+                    ) : groupedSections ? (
+                        <div className="space-y-6">
+                            {groupedSections.map((grupo) => (
+                                <section key={grupo.localidade} className="space-y-3">
+                                    <div className="flex items-center justify-between px-1 border-b border-slate-200 dark:border-slate-700 pb-2">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <MapPin size={15} className="text-blue-600 shrink-0" />
+                                            <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">
+                                                {grupo.localidade}
+                                            </h3>
+                                        </div>
+                                        <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200 shrink-0">
+                                            {grupo.itens.length}
+                                        </span>
+                                    </div>
+                                    <div className={`gap-4 sm:gap-6 ${isDrawerOpen ? 'grid grid-cols-1' : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'}`}>
+                                        {grupo.itens.map((record) => {
+                                            const isSelected = isDrawerOpen && selectedOcorrencia && (selectedOcorrencia.id === record.id || (selectedOcorrencia.ocorrencia_id && selectedOcorrencia.ocorrencia_id === record.ocorrencia_id));
+                                            return (
+                                            <Card
+                                                key={record.id}
+                                                className={`group relative bg-white dark:bg-slate-800 p-6 flex flex-col justify-between hover:shadow-xl hover:translate-y-[-4px] active:scale-[0.98] transition-all cursor-pointer ${isSelected ? 'ring-2 ring-blue-500 border-blue-500 dark:border-blue-400' : 'border-slate-100 dark:border-slate-700'}`}
+                                                onClick={() => { setSelectedOcorrencia(record); setIsDrawerOpen(true); }}
+                                            >
+                                                <div>
+                                                    <div className="flex justify-between items-start mb-4">
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {record.ocorrencia_id_format && (
+                                                                <span className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-[10px] font-black px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
+                                                                    #{record.ocorrencia_id_format}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex items-center gap-1 text-[10px] font-bold text-slate-400 border border-slate-100 dark:border-slate-700 px-2 py-1 rounded-lg">
+                                                            <Calendar size={12} />
+                                                            {new Date(record.created_at).toLocaleDateString('pt-BR')}
+                                                        </div>
+                                                    </div>
+                                                    <div className="mb-4">
+                                                        <h3 className="font-black text-slate-800 dark:text-slate-100 text-lg leading-tight group-hover:text-blue-600 transition-colors">
+                                                            {(!record.solicitante || record.solicitante === 'Solicitante não informado') ? 'Coordenadoria Municipal de Proteção e Defesa Civil' : record.solicitante}
+                                                        </h3>
+                                                        <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                                            <p className="text-[10px] text-blue-500 dark:text-blue-400 font-black uppercase tracking-widest bg-blue-50 dark:bg-blue-900/20 px-2 py-0.5 rounded-md">
+                                                                {record.tipo_ocorrencia || record.tipoOcorrencia || record.cobrade_subtipo || record.categoriaRisco || record.categoria_risco || record.tipo_info || 'Geral'}
+                                                            </p>
+                                                            {record.status && (
+                                                                <button
+                                                                    onClick={(e) => { e.stopPropagation(); setStatusModalRecord(record); }}
+                                                                    className={`text-[10px] font-black px-2 py-0.5 rounded-md uppercase border ${(OCORRENCIA_STATUSES[record.status] || OCORRENCIA_STATUSES['Pendente']).bg} ${(OCORRENCIA_STATUSES[record.status] || OCORRENCIA_STATUSES['Pendente']).text} ${(OCORRENCIA_STATUSES[record.status] || OCORRENCIA_STATUSES['Pendente']).border}`}
+                                                                >
+                                                                    {record.status}
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/50 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-700/50 mb-4 h-[72px] overflow-hidden">
+                                                        <MapPin size={16} className="mt-0.5 shrink-0 text-red-500" />
+                                                        <p className="line-clamp-2 font-bold leading-snug">
+                                                            {record.endereco || 'Endereço não informado'} <br />
+                                                            <span className="text-[10px] font-medium text-slate-400">{record.bairro || ''}</span>
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex justify-between items-center pt-4 border-t border-slate-50 dark:border-slate-700/50">
+                                                    <div className="flex gap-1.5 px-1">
+                                                        <button
+                                                            onClick={(e) => { e.stopPropagation(); setSelectedOcorrencia(record); setIsDrawerOpen(true); }}
+                                                            className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-2xl transition-all"
+                                                            title="Visualizar Detalhes"
+                                                        >
+                                                            <Eye size={18} />
+                                                        </button>
+                                                        {userProfile?.role !== 'Operador' && (
+                                                            <button
+                                                                onClick={(e) => { e.stopPropagation(); setRecordToDelete(record); setShowDeleteModal(true); }}
+                                                                className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-2xl transition-all"
+                                                                title="Excluir Ocorrência"
+                                                            >
+                                                                <Trash2 size={18} />
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center gap-1 text-[10px] font-black text-slate-300 group-hover:text-blue-500 transition-colors uppercase tracking-widest">
+                                                        Detalhes <ChevronRight size={14} />
+                                                    </div>
+                                                </div>
+                                            </Card>
+                                            );
+                                        })}
+                                    </div>
+                                </section>
+                            ))}
                         </div>
                     ) : (
                         <div className={`gap-4 sm:gap-6 ${isDrawerOpen ? 'grid grid-cols-1' : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'}`}>

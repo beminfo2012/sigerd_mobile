@@ -1239,6 +1239,54 @@ export default function OcorrenciasForm() {
                         value={formData.medidas_adotadas || ''}
                         onChange={e => setFormData(prev => ({ ...prev, medidas_adotadas: e.target.value }))}
                     />
+
+                    {/* Próxima ação (Providência vigente) */}
+                    <div className="mt-4 pt-4 border-t border-slate-100 space-y-3">
+                        <div>
+                            <label className="text-[10px] font-black text-slate-600 uppercase block">
+                                Próxima ação (Providência vigente)
+                            </label>
+                            <p className="text-[10px] text-slate-400">
+                                Opcional: defina a providência em aberto, unidade responsável e prazo para exibição rápida no detalhe.
+                            </p>
+                        </div>
+                        <input
+                            type="text"
+                            className="w-full bg-white p-3 rounded-xl border border-slate-200 font-bold outline-none text-sm"
+                            placeholder="Ex: Verificar a obstrução do bueiro"
+                            value={formData.proxima_acao_providencia || ''}
+                            onChange={e => setFormData(prev => ({ ...prev, proxima_acao_providencia: e.target.value }))}
+                        />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Unidade responsável</label>
+                                <input
+                                    type="text"
+                                    list="ocorrencias-unidades-list"
+                                    className="w-full bg-white p-2.5 rounded-xl border border-slate-200 font-bold outline-none text-xs"
+                                    placeholder="Ex: Secretaria de Obras"
+                                    value={formData.proxima_acao_unidade || ''}
+                                    onChange={e => setFormData(prev => ({ ...prev, proxima_acao_unidade: e.target.value }))}
+                                />
+                                <datalist id="ocorrencias-unidades-list">
+                                    {ORGAOS_OPTIONS.map(opt => (
+                                        <option key={opt} value={opt} />
+                                    ))}
+                                    <option value="Secretaria de Obras" />
+                                    <option value="Secretaria de Serviços Urbanos" />
+                                </datalist>
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Prazo (opcional)</label>
+                                <input
+                                    type="date"
+                                    className="w-full bg-white p-2.5 rounded-xl border border-slate-200 font-bold outline-none text-xs"
+                                    value={formData.proxima_acao_prazo || ''}
+                                    onChange={e => setFormData(prev => ({ ...prev, proxima_acao_prazo: e.target.value }))}
+                                />
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
 

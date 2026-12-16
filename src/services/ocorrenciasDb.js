@@ -1,4 +1,4 @@
-export const OCORRENCIAS_SELECT_FIELDS = 'id, ocorrencia_id, ocorrencia_id_format, created_at, updated_at, data_ocorrencia, horario_ocorrencia, data_fim_ocorrencia, horario_fim_ocorrencia, solicitante, cpf, telefone, tem_solicitante_especifico, endereco, bairro, complemento, lat, lng, mortos, feridos, enfermos, desalojados, desabrigados, desaparecidos, outros_afetados, tem_danos_humanos, tipo_ocorrencia, nivel_gravidade, categoria_risco, nivel_risco, situacao_observada, area_estimada, subtipos_risco, descricao_danos, observacoes, encaminhada, status, orgao_solicitado, orgao_atendeu, risco_pessoas_estruturas, horario_encaminhamento, numero_ocorrencia_externa, observacao_encaminhamento, historico_status, accuracy, gps_timestamp';
+export const OCORRENCIAS_SELECT_FIELDS = 'id, ocorrencia_id, ocorrencia_id_format, created_at, updated_at, data_ocorrencia, horario_ocorrencia, data_fim_ocorrencia, horario_fim_ocorrencia, solicitante, cpf, telefone, tem_solicitante_especifico, endereco, bairro, complemento, lat, lng, mortos, feridos, enfermos, desalojados, desabrigados, desaparecidos, outros_afetados, tem_danos_humanos, tipo_ocorrencia, nivel_gravidade, categoria_risco, nivel_risco, situacao_observada, area_estimada, subtipos_risco, descricao_danos, observacoes, encaminhada, status, orgao_solicitado, orgao_atendeu, risco_pessoas_estruturas, horario_encaminhamento, numero_ocorrencia_externa, observacao_encaminhamento, proxima_acao_providencia, proxima_acao_unidade, proxima_acao_prazo, historico_status, accuracy, gps_timestamp';
 export const OCORRENCIAS_SELECT_FIELDS_LEGACY = 'id, ocorrencia_id, ocorrencia_id_format, created_at, updated_at, data_ocorrencia, horario_ocorrencia, solicitante, cpf, telefone, tem_solicitante_especifico, endereco, bairro, lat, lng, mortos, feridos, enfermos, desalojados, desabrigados, desaparecidos, outros_afetados, tem_danos_humanos, tipo_ocorrencia, nivel_gravidade, categoria_risco, nivel_risco, subtipos_risco, descricao_danos, observacoes, encaminhada, status, orgao_solicitado, orgao_atendeu, risco_pessoas_estruturas, horario_encaminhamento, numero_ocorrencia_externa, observacao_encaminhamento, historico_status, accuracy, gps_timestamp';
 
 import { initDB, syncSingleItem } from './db'
@@ -39,6 +39,9 @@ export const INITIAL_OCORRENCIA_STATE = {
     horario_encaminhamento: null,
     numero_ocorrencia_externa: '',
     observacao_encaminhamento: '',
+    proxima_acao_providencia: '',
+    proxima_acao_unidade: '',
+    proxima_acao_prazo: '',
 
     data_ocorrencia: new Date().toISOString().split('T')[0],
     horario_ocorrencia: '',
