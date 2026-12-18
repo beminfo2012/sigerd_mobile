@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { RefreshCw, Download, Share, X, Smartphone, AlertCircle } from 'lucide-react';
+import { RefreshCw, Download, Share, X, Smartphone, Sparkles, ArrowRight } from 'lucide-react';
 import { useToast } from './ToastNotification';
 import { APP_VERSION } from '../version';
 import { checkRemoteVersion, forceHardUpdate } from '../services/versionCheckService';
@@ -8,10 +8,17 @@ import { checkRemoteVersion, forceHardUpdate } from '../services/versionCheckSer
 const DISMISS_KEY = 'sigerd_pwa_install_dismissed_v1';
 const VERSION_CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
 
+const isMobileDevice = () => {
+    if (typeof window === 'undefined') return false;
+    const ua = window.navigator.userAgent || '';
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua) || window.innerWidth < 1024;
+};
+
 const PWAUpdater = () => {
     const toast = useToast();
     const [deferredPrompt, setDeferredPrompt] = useState(null);
     const [showIosGuide, setShowIosGuide] = useState(false);
+    const [isMobile, setIsMobile] = useState(isMobileDevice);
     const [remoteUpdateInfo, setRemoteUpdateInfo] = useState(null); // { currentVersion, remoteVersion }
     const [isUpdating, setIsUpdating] = useState(false);
     const [dismissed, setDismissed] = useState(() => {
@@ -51,7 +58,12 @@ const PWAUpdater = () => {
     }, []);
 
     useEffect(() => {
-        // Checa na abertura, ao voltar para a aba/app e periodicamente
+        const handleResize = () => setIsMobile(isMobileDevice());
+        window.addEventListener('resize', handleResize);
+        return () => window.removeEventListener('resize', handleResize);
+    }, []);
+
+    useEffect(() => {
         runVersionCheck();
 
         const onFocusOrVisible = () => {
@@ -138,65 +150,58 @@ const PWAUpdater = () => {
 
     return (
         <>
-            {/* Alerta em tela de atualização disponível (Web e Mobile PWA) */}
+            {/* Card centralizado, clean e moderno de atualização disponível (Web e Mobile) */}
             {hasUpdate && (
                 <div
                     role="alertdialog"
                     aria-live="assertive"
-                    className="fixed inset-0 z-[1100] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4"
+                    className="fixed inset-0 z-[1100] bg-slate-950/55 backdrop-blur-md flex items-center justify-center p-5"
                 >
-                    <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-blue-200 dark:border-blue-800 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
-                        <div className="bg-[#0B1F3A] text-white px-5 py-4 flex items-center gap-3">
-                            <div className="p-2 bg-blue-600 rounded-xl shrink-0">
-                                <AlertCircle size={20} />
-                            </div>
-                            <div>
-                                <h2 className="text-sm font-black uppercase tracking-wide">
-                                    Nova versão do SIGERD disponível
-                                </h2>
-                                <p className="text-[11px] text-slate-300">
-                                    Atualize para garantir os recursos e correções mais recentes.
-                                </p>
-                            </div>
+                    <div className="w-full max-w-[380px] bg-white dark:bg-slate-900 rounded-3xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.45)] border border-slate-200/80 dark:border-slate-700/70 p-6 text-center space-y-5 animate-in fade-in zoom-in-95 duration-200">
+                        {/* Ícone clean com halo sutil */}
+                        <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-blue-600/25">
+                            <Sparkles size={26} strokeWidth={2} />
                         </div>
 
-                        <div className="p-5 space-y-4">
-                            <div className="bg-slate-50 dark:bg-slate-800 rounded-xl p-3 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
-                                <div>
-                                    <span className="text-slate-500 block text-[10px] uppercase font-bold">
-                                        Sua versão atual
-                                    </span>
-                                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                                        v{remoteUpdateInfo?.currentVersion || APP_VERSION}
-                                    </span>
-                                </div>
-                                <span className="text-slate-400 font-bold">→</span>
-                                <div className="text-right">
-                                    <span className="text-emerald-700 dark:text-emerald-400 block text-[10px] uppercase font-bold">
-                                        Nova versão
-                                    </span>
-                                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                                        {remoteUpdateInfo?.remoteVersion ? `v${remoteUpdateInfo.remoteVersion}` : 'Disponível'}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <button
-                                type="button"
-                                onClick={handleForceUpdate}
-                                disabled={isUpdating}
-                                className="w-full bg-blue-700 hover:bg-blue-800 active:scale-[0.99] text-white font-bold text-sm py-3 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 disabled:opacity-70 transition-all"
-                            >
-                                <RefreshCw size={17} className={isUpdating ? 'animate-spin' : ''} />
-                                {isUpdating ? 'Atualizando aplicativo…' : 'Atualizar Agora'}
-                            </button>
+                        <div className="space-y-1.5">
+                            <span className="inline-block text-[10px] font-extrabold uppercase tracking-[2px] text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-3 py-1 rounded-full">
+                                Atualização disponível
+                            </span>
+                            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight pt-1">
+                                Nova versão do SIGERD
+                            </h2>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-[280px] mx-auto">
+                                Há melhorias e correções prontas para uso. Atualize agora para continuar com a versão mais recente.
+                            </p>
                         </div>
+
+                        {/* Pill de comparação de versão */}
+                        <div className="inline-flex items-center justify-center gap-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-2xl px-4 py-2.5 text-xs">
+                            <span className="font-mono font-semibold text-slate-500 dark:text-slate-400">
+                                v{remoteUpdateInfo?.currentVersion || APP_VERSION}
+                            </span>
+                            <ArrowRight size={14} className="text-slate-400" />
+                            <span className="font-mono font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg">
+                                {remoteUpdateInfo?.remoteVersion ? `v${remoteUpdateInfo.remoteVersion}` : 'Nova'}
+                            </span>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={handleForceUpdate}
+                            disabled={isUpdating}
+                            className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.98] text-white font-bold text-sm py-3.5 px-5 rounded-2xl shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-70 transition-all"
+                        >
+                            <RefreshCw size={17} className={isUpdating ? 'animate-spin' : ''} />
+                            {isUpdating ? 'Atualizando aplicativo…' : 'Atualizar Agora'}
+                        </button>
                     </div>
                 </div>
             )}
 
-            {!hasUpdate && !dismissed && deferredPrompt && (
-                <div className="fixed bottom-20 inset-x-3 md:left-auto md:right-4 md:w-80 z-[999] bg-[#0B1F3A] text-white rounded-2xl p-3.5 shadow-2xl border border-white/15 flex items-center justify-between gap-3">
+            {/* Banner de instalação exibido SOMENTE no mobile (nunca na versão Web Desktop) */}
+            {isMobile && !hasUpdate && !dismissed && deferredPrompt && (
+                <div className="fixed bottom-20 inset-x-3 z-[999] bg-[#0B1F3A] text-white rounded-2xl p-3.5 shadow-2xl border border-white/15 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
                         <div className="p-2 bg-blue-600 rounded-xl shrink-0">
                             <Smartphone size={18} />
@@ -221,7 +226,7 @@ const PWAUpdater = () => {
                 </div>
             )}
 
-            {!hasUpdate && !dismissed && !deferredPrompt && showIosGuide && (
+            {isMobile && !hasUpdate && !dismissed && !deferredPrompt && showIosGuide && (
                 <div className="fixed bottom-20 inset-x-3 z-[999] bg-[#0B1F3A] text-white rounded-2xl p-3.5 shadow-2xl border border-white/15 flex items-start justify-between gap-3">
                     <div className="flex items-start gap-2.5 text-xs">
                         <div className="p-2 bg-blue-600 rounded-xl shrink-0 mt-0.5">
