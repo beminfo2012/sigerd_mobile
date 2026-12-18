@@ -8,9 +8,14 @@ import { saveDesinterdicaoOffline, updateInterdicaoStatus, deleteDesinterdicaoLo
 import { generatePDF } from '../../utils/pdfGenerator'
 import { toast } from '../../components/ToastNotification'
 import ConfirmModal from '../../components/ConfirmModal'
+import { useTenant } from '../../contexts/TenantContext'
+import EvidenceGallery from '../../components/Evidencias/EvidenceGallery'
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes'
 
 const DesinterdicaoForm = ({ interdicao, initialData, onBack }) => {
     const userProfile = useContext(UserContext)
+    const { tenant } = useTenant()
+    const useEvidenceV2 = isEvidenceV2Enabled(tenant, 'desinterdicao')
     const [saving, setSaving] = useState(false)
     const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(null)
     const [showSignaturePad, setShowSignaturePad] = useState(false)
@@ -346,6 +351,18 @@ const DesinterdicaoForm = ({ interdicao, initialData, onBack }) => {
                         <span className="text-xs bg-purple-100 dark:bg-purple-900/40 text-purple-800 dark:text-purple-300 px-3 py-1 rounded-full font-black uppercase text-[10px]">{formData.fotos.length} fotos</span>
                     </div>
 
+                    {useEvidenceV2 ? (
+                        <EvidenceGallery
+                            module="desinterdicao"
+                            parentId={formData.id || formData.interdicaoId || ''}
+                            parentCodigo={formData.interdicaoId || ''}
+                            tenantId={tenant?.id || userProfile?.tenant_id || null}
+                            userProfile={userProfile}
+                            fotos={formData.fotos}
+                            onChange={(updatedFotos) => setFormData((prev) => ({ ...prev, fotos: updatedFotos }))}
+                            aiEnabled={tenant?.configuracoes?.evidencias_ia_enabled !== false}
+                        />
+                    ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                         <FileInput onFileSelect={handlePhotoSelect} className="h-32" />
                         {formData.fotos.map((foto, idx) => (
@@ -377,6 +394,7 @@ const DesinterdicaoForm = ({ interdicao, initialData, onBack }) => {
                             </div>
                         ))}
                     </div>
+                    )}
                 </section>
 
                 {/* 5. SEÇÃO: Documentos */}

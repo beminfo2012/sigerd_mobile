@@ -12,13 +12,22 @@ import {
     CAPTION_SOURCE,
     CAPTION_STATUS,
 } from '../evidenceTypes.js';
-import { detectClockDivergence, formatCaptureDateTime } from '../exifExtractor.js';
+import { detectClockDivergence, formatCaptureDateTime, extractSafeExif } from '../exifExtractor.js';
 import { capturePhotoGpsFix } from '../gpsCapture.js';
 import { computeSha256Hex, detectMimeFromBytes, validateEvidenceFile } from '../imageProcessor.js';
-import { reorderEvidences, updateEvidenceCaption, updateEvidenceLocationManual, formatCrossReference } from '../evidenceService.js';
+import {
+    reorderEvidences,
+    updateEvidenceCaption,
+    updateEvidenceLocationManual,
+    formatCrossReference,
+    resolveCrossReferences,
+    syncEvidenceToServer,
+} from '../evidenceService.js';
 import { buildIntegrityManifest, generateOpaqueVerificationCode } from '../manifestService.js';
 import { suggestTechnicalCaption } from '../aiCaptionService.js';
 import { groupCoincidentPoints } from '../../../components/Evidencias/EvidenceMap.jsx';
+import { buildQrMatrix } from '../../../utils/qrCodeGenerator.js';
+import { generateEvidenceReportPdf } from '../../../utils/evidencePdfRenderer.js';
 
 describe('Evidências Fotográficas Georreferenciadas V2 — Matriz CA-01 a CA-15', () => {
     it('CA-01 Legado: preserva anexos antigos e identifica fontes ausentes sem inventar metadados', () => {
@@ -227,5 +236,56 @@ describe('Evidências Fotográficas Georreferenciadas V2 — Matriz CA-01 a CA-1
         const tenantFlagOff = { configuracoes: { evidencias_v2_enabled: true, evidencias_v2_modules: { vistoria: false } } };
         expect(isEvidenceV2Enabled(tenantFlagOff, 'vistoria')).toBe(false);
         expect(isEvidenceV2Enabled(tenantFlagOff, 'ocorrencia')).toBe(true);
+    });
+
+    it('CA-05 EXIF: respeita ausências quando não há buffer/EXIF válido', async () => {
+        const emptyExif = await extractSafeExif(null);
+        expect(emptyExif.exif_present).toBe(false);
+        expect(emptyExif.latitude).toBeNull();
+        expect(emptyExif.captured_at_utc).toBeNull();
+        expect(emptyExif.time_source).toBe(TIME_SOURCE.UNKNOWN);
+    });
+
+    it('CA-11 / Emissão incompleta / QR Code: gera PDF com 0 fotos, bloqueia falha no preflight e gera matriz QR válida', async () => {
+        const matrix = buildQrMatrix('https://www.sigerd.app/verificar/SIG-ABCD-EFGH-IJKL');
+        expect(matrix.length).toBeGreaterThanOrEqual(21);
+        expect(matrix[0][0]).toBe(1); // Finder pattern canto superior esquerdo
+
+        const pdfZero = await generateEvidenceReportPdf({
+            module: 'vistoria',
+            parentId: 'v-0',
+            parentCodigo: '001/2026',
+            tenant: { nome: 'Município Teste', orgao_nome: 'COMPDEC' },
+            fotos: [],
+            verificationCode: 'SIG-TEST-0001-ABCD',
+        });
+        expect(pdfZero.totalPages).toBe(1);
+        expect(pdfZero.evidencesCount).toBe(0);
+
+        await expect(
+            generateEvidenceReportPdf({
+                module: 'vistoria',
+                parentId: 'v-err',
+                parentCodigo: '002/2026',
+                fotos: [{ id: 'broken', display_code: 'RF-2026-0002-01', data: '' }],
+                allowIncomplete: false,
+            })
+        ).rejects.toThrow(/Preflight falhou/);
+    });
+
+    it('CA-14 Acesso e Referência Cruzada: exige tenantId/parentId no sync e resolve citações após reordenação', async () => {
+        await expect(
+            syncEvidenceToServer({ id: 'ev-1' }, { tenantId: null, parentId: 'v-1' })
+        ).rejects.toThrow(/tenantId e parentId são obrigatórios/);
+
+        const reordered = [
+            { id: 'b', display_code: 'RF-2026-0143-02', sequence: 1 },
+            { id: 'a', display_code: 'RF-2026-0143-01', sequence: 2 },
+        ];
+        const resolved = resolveCrossReferences(
+            'Trinca observada conforme Foto 02 (RF-2026-0143-02) e Foto 01 (RF-2026-0143-01).',
+            reordered
+        );
+        expect(resolved).toBe('Trinca observada conforme Foto 01 (RF-2026-0143-02) e Foto 02 (RF-2026-0143-01).');
     });
 });

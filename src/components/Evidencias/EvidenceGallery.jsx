@@ -17,6 +17,7 @@ import {
     Map as MapIcon,
     Edit3,
     FileText,
+    RefreshCw,
 } from 'lucide-react';
 import FileInput from '../FileInput';
 import EvidenceMap from './EvidenceMap';
@@ -38,6 +39,7 @@ import {
     updateEvidenceLocationManual,
     formatCrossReference,
     normalizeEvidenceList,
+    syncEvidenceToServer,
 } from '../../services/evidencias/evidenceService';
 import { suggestTechnicalCaption } from '../../services/evidencias/aiCaptionService';
 
@@ -65,6 +67,8 @@ export default function EvidenceGallery({
     const [showMap, setShowMap] = useState(false);
     const [focusedEvidenceId, setFocusedEvidenceId] = useState(null);
     const [zoomedEvidence, setZoomedEvidence] = useState(null);
+    const [showOriginalInZoom, setShowOriginalInZoom] = useState(false);
+    const [syncingPending, setSyncingPending] = useState(false);
     const [aiDrafts, setAiDrafts] = useState({}); // { [id]: { text, modelVersion, loading, error } }
     const [locationEditTarget, setLocationEditTarget] = useState(null);
     const [manualLat, setManualLat] = useState('');
@@ -80,6 +84,42 @@ export default function EvidenceGallery({
         () => evidences.filter((e) => e.status !== 'removida_rascunho' && e.status !== 'arquivada'),
         [evidences]
     );
+
+    const pendingCount = useMemo(
+        () =>
+            activeEvidences.filter((e) =>
+                ['rascunho', 'aguardando_envio', 'falha_recuperavel'].includes(e.status)
+            ).length,
+        [activeEvidences]
+    );
+
+    const handleRetrySync = async () => {
+        if (!parentId || !tenantId || syncingPending) return;
+        setSyncingPending(true);
+        setUploadError(null);
+        try {
+            const updatedList = [...evidences];
+            for (let i = 0; i < updatedList.length; i++) {
+                const ev = updatedList[i];
+                if (['rascunho', 'aguardando_envio', 'falha_recuperavel'].includes(ev.status)) {
+                    try {
+                        const synced = await syncEvidenceToServer(ev, {
+                            tenantId,
+                            parentId,
+                            parentCodigo,
+                            module,
+                        });
+                        updatedList[i] = synced;
+                    } catch (err) {
+                        updatedList[i] = { ...ev, status: 'falha_recuperavel', sync_error: err.message };
+                    }
+                }
+            }
+            onChange(updatedList);
+        } finally {
+            setSyncingPending(false);
+        }
+    };
 
     const handleFileSelect = async (files, source) => {
         if (!files || files.length === 0) return;
@@ -275,14 +315,27 @@ export default function EvidenceGallery({
                         <Camera size={15} className="text-blue-700" />
                         <span>{activeEvidences.length} evidência(s) no acervo</span>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => setShowMap((v) => !v)}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 min-h-[36px]"
-                    >
-                        <MapIcon size={14} />
-                        {showMap ? 'Ocultar mapa de evidências' : 'Ver mapa de evidências'}
-                    </button>
+                    <div className="flex items-center gap-2">
+                        {pendingCount > 0 && parentId && tenantId && !readOnly && (
+                            <button
+                                type="button"
+                                onClick={handleRetrySync}
+                                disabled={syncingPending}
+                                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white min-h-[36px] disabled:opacity-60"
+                            >
+                                <RefreshCw size={13} className={syncingPending ? 'animate-spin' : ''} />
+                                {syncingPending ? 'Enviando…' : `Reenviar pendentes (${pendingCount})`}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setShowMap((v) => !v)}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 min-h-[36px]"
+                        >
+                            <MapIcon size={14} />
+                            {showMap ? 'Ocultar mapa de evidências' : 'Ver mapa de evidências'}
+                        </button>
+                    </div>
                 </div>
             )}
 
@@ -426,7 +479,7 @@ export default function EvidenceGallery({
                                     <textarea
                                         rows={2}
                                         disabled={readOnly}
-                                        value={ev.caption ?? ev.legenda ?? ''}
+                                        value={ev.caption || ev.legenda || ''}
                                         onChange={(e) => handleCaptionChange(ev, e.target.value)}
                                         placeholder="Descreva os elementos observados na fotografia…"
                                         className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none disabled:bg-slate-50"
@@ -555,38 +608,74 @@ export default function EvidenceGallery({
                 })}
             </div>
 
-            {/* Modal de visualização ampliada */}
+            {/* Modal de visualização ampliada (derivada e original mediante autorização) */}
             {zoomedEvidence && (
                 <div
                     className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
-                    onClick={() => setZoomedEvidence(null)}
+                    onClick={() => {
+                        setZoomedEvidence(null);
+                        setShowOriginalInZoom(false);
+                    }}
                 >
                     <div
                         className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-                            <div>
-                                <span className="font-mono text-xs font-bold text-blue-800">
-                                    {zoomedEvidence.display_code}
-                                </span>
-                                <p className="text-xs text-slate-600">{zoomedEvidence.caption || 'Sem descrição'}</p>
+                        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                    <span className="font-mono text-xs font-bold text-blue-800">
+                                        {zoomedEvidence.display_code}
+                                    </span>
+                                    <span className="text-[10px] font-semibold text-slate-500">
+                                        rev.{zoomedEvidence.revision || 1}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-slate-600 truncate">{zoomedEvidence.caption || 'Sem descrição'}</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setZoomedEvidence(null)}
-                                className="p-2 rounded-lg hover:bg-slate-100"
-                            >
-                                <X size={18} />
-                            </button>
+                            <div className="flex items-center gap-2 shrink-0">
+                                {zoomedEvidence.original_data_url && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowOriginalInZoom((v) => !v)}
+                                        className="text-xs font-bold px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                                    >
+                                        {showOriginalInZoom ? 'Ver derivada' : 'Ver original'}
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setZoomedEvidence(null);
+                                        setShowOriginalInZoom(false);
+                                    }}
+                                    className="p-2 rounded-lg hover:bg-slate-100"
+                                >
+                                    <X size={18} />
+                                </button>
+                            </div>
                         </div>
                         <div className="p-4 bg-slate-100 flex-1 flex items-center justify-center overflow-auto">
                             <img
-                                src={zoomedEvidence.data || zoomedEvidence.url}
+                                src={
+                                    showOriginalInZoom && zoomedEvidence.original_data_url
+                                        ? zoomedEvidence.original_data_url
+                                        : zoomedEvidence.data || zoomedEvidence.url
+                                }
                                 alt={zoomedEvidence.display_code}
-                                className="max-w-full max-h-[70vh] object-contain"
+                                className="max-w-full max-h-[65vh] object-contain"
                             />
                         </div>
+                        {(zoomedEvidence.original_sha256 || zoomedEvidence.derivative_sha256) && (
+                            <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 text-[10px] font-mono text-slate-500 flex flex-wrap gap-x-4 gap-y-1">
+                                {zoomedEvidence.original_sha256 && (
+                                    <span>Original SHA-256: {zoomedEvidence.original_sha256.slice(0, 16)}…</span>
+                                )}
+                                {zoomedEvidence.derivative_sha256 && (
+                                    <span>Derivada SHA-256: {zoomedEvidence.derivative_sha256.slice(0, 16)}…</span>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

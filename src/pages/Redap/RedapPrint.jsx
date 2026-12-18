@@ -2,12 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import * as redapService from '../../services/redapService';
 import PrintLayout from '../../components/PrintLayout';
+import { useTenant } from '../../contexts/TenantContext';
+import EvidenceReportSection from '../../components/Evidencias/EvidenceReportSection';
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes';
 
 const RedapPrint = () => {
     const { id } = useParams();
     const [event, setEvent] = useState(null);
     const [secoes, setSecoes] = useState([]);
     const [assinaturas, setAssinaturas] = useState([]);
+    const { tenant } = useTenant();
     const [loading, setLoading] = useState(true);
 
 
@@ -668,6 +672,16 @@ const RedapPrint = () => {
 
                         {/* Anexo Fotográfico de Evidências */}
                         {getFotosEvidencia().length > 0 && (
+                            isEvidenceV2Enabled(tenant, 'redap') ? (
+                                <EvidenceReportSection
+                                    sectionNumber="7"
+                                    module="redap"
+                                    parentId={event?.id || id || ''}
+                                    parentCodigo={event?.id_sigerd || ''}
+                                    tenantId={tenant?.id || event?.tenant_id || null}
+                                    fotos={getFotosEvidencia()}
+                                />
+                            ) : (
                             <section className="mb-6 avoid-break pt-6 border-t border-slate-200">
                                 <div className="section-header">
                                     <span className="section-header-title">Anexo Fotográfico de Evidências</span>
@@ -692,6 +706,7 @@ const RedapPrint = () => {
                                     ))}
                                 </div>
                             </section>
+                            )
                         )}
 
                     {/* Footer com selo oficial */}

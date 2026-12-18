@@ -488,6 +488,24 @@ export function formatCrossReference(evidence, index) {
 }
 
 /**
+ * Resolve referências cruzadas no snapshot de emissão para que reordenações
+ * nunca quebrem a numeração exibida (Seção 5).
+ */
+export function resolveCrossReferences(text, evidences = []) {
+    if (!text || !Array.isArray(evidences) || evidences.length === 0) return text;
+    const byCode = new Map();
+    evidences.forEach((ev, idx) => {
+        if (ev?.display_code) {
+            byCode.set(ev.display_code, String(idx + 1).padStart(2, '0'));
+        }
+    });
+    return String(text).replace(/Foto\s+\d{1,3}\s*\(([A-Z]{2}-\d{4}-[A-Z0-9]+-\d{2})\)/gi, (full, code) => {
+        const resolvedNum = byCode.get(code.toUpperCase()) || byCode.get(code);
+        return resolvedNum ? `Foto ${resolvedNum} (${code})` : full;
+    });
+}
+
+/**
  * Normaliza um array misto (legado + V2) de fotos para uso unificado na UI e no PDF.
  */
 export function normalizeEvidenceList(fotos = [], context = {}) {

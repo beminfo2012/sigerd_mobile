@@ -8,6 +8,7 @@ import {
 import { formatCaptureDateTime } from '../services/evidencias/exifExtractor.js';
 import { normalizeEvidenceList } from '../services/evidencias/evidenceService.js';
 import { renderStaticEvidenceMapDataUrl } from '../components/Evidencias/EvidenceMap.jsx';
+import { renderQrCodeDataUrl } from './qrCodeGenerator.js';
 
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
@@ -318,14 +319,22 @@ export async function generateEvidenceReportPdf({
         }
     }
 
-    // Bloco de integridade e verificação no final (sem cortar)
-    if (y + 28 > A4_HEIGHT_MM - MARGIN_BOTTOM_MM) {
+    // Bloco de integridade, QR Code de verificação e assinatura no final (sem cortar)
+    const verifyBaseUrl = typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://www.sigerd.app';
+    const verifyUrl = verificationCode ? `${verifyBaseUrl}/verificar/${verificationCode}` : null;
+    const qrDataUrl = verifyUrl ? renderQrCodeDataUrl(verifyUrl, 5, 2) : null;
+
+    if (y + 32 > A4_HEIGHT_MM - MARGIN_BOTTOM_MM) {
         doc.addPage();
         y = drawPageHeader(false);
     }
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(203, 213, 225);
-    doc.rect(MARGIN_X_MM, y, CONTENT_WIDTH_MM, 22, 'FD');
+    doc.rect(MARGIN_X_MM, y, CONTENT_WIDTH_MM, 26, 'FD');
+
+    const textWidthLimit = qrDataUrl ? CONTENT_WIDTH_MM - 30 : CONTENT_WIDTH_MM - 6;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(11, 31, 58);
@@ -334,16 +343,26 @@ export async function generateEvidenceReportPdf({
     doc.setFontSize(8);
     doc.setTextColor(51, 65, 85);
     doc.text(
-        `Código de verificação: ${verificationCode || 'RASCUNHO-LOCAL'} | Versão: v${versionNumber} | Status: ${
+        `Código: ${verificationCode || 'RASCUNHO-LOCAL'} | Versão: v${versionNumber} | Status: ${
             failedEvidences.length > 0 ? 'INCOMPLETO' : 'EMITIDO'
         }`,
         MARGIN_X_MM + 3,
-        y + 11
+        y + 10.5
     );
     if (manifestSha256) {
         doc.setFont('courier', 'normal');
+        doc.setFontSize(7);
+        const shaLines = doc.splitTextToSize(`SHA-256 Manifesto: ${manifestSha256}`, textWidthLimit);
+        doc.text(shaLines, MARGIN_X_MM + 3, y + 15.5);
+    }
+    if (verifyUrl) {
+        doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
-        doc.text(`SHA-256 Manifesto: ${manifestSha256}`, MARGIN_X_MM + 3, y + 16.5);
+        doc.setTextColor(29, 78, 216);
+        doc.textWithLink('Verificar autenticidade online', MARGIN_X_MM + 3, y + 23, { url: verifyUrl });
+    }
+    if (qrDataUrl) {
+        doc.addImage(qrDataUrl, 'PNG', A4_WIDTH_MM - MARGIN_X_MM - 23, y + 2, 21, 21);
     }
 
     // Rodapé Página X de Y em todas as páginas (substitui rodapé do navegador)

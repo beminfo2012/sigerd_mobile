@@ -1,6 +1,9 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { resolveTenantLogos, buildHtmlLogoTag, resolveTenantHeaderInfo } from './reportLogos';
+import { normalizeEvidenceList } from '../services/evidencias/evidenceService';
+import { formatCoordinate, isValidCoordinate, LOCATION_SOURCE, LOCATION_SOURCE_LABELS } from '../services/evidencias/evidenceTypes';
+import { formatCaptureDateTime } from '../services/evidencias/exifExtractor';
 
 // PDF GENERATOR - DREAM MODEL V3.0 - STRICT PAGE BREAKING
 // v1.46.21-GOLDEN
@@ -60,7 +63,8 @@ const normalizeData = (data, type) => {
                     return {
                         ...f,
                         data: f.data || f.url || f,
-                        legenda: String(f.legenda || f.caption || f.titulo || f.title || f.name || '').trim(),
+                        legenda: String(f.caption || f.legenda || f.titulo || f.title || f.name || '').trim(),
+                        caption: String(f.caption || f.legenda || f.titulo || f.title || f.name || '').trim(),
                         latitude: f.latitude || null,
                         longitude: f.longitude || null,
                         data_hora_captura: f.data_hora_captura || null,
@@ -164,7 +168,8 @@ const normalizeData = (data, type) => {
                     return {
                         ...f,
                         data: f.data || f.url || f,
-                        legenda: String(f.legenda || f.caption || f.titulo || f.title || f.name || '').trim(),
+                        legenda: String(f.caption || f.legenda || f.titulo || f.title || f.name || '').trim(),
+                        caption: String(f.caption || f.legenda || f.titulo || f.title || f.name || '').trim(),
                         latitude: f.latitude || null,
                         longitude: f.longitude || null,
                         data_hora_captura: f.data_hora_captura || null,
@@ -291,6 +296,71 @@ export const generatePDF = async (rawData, type, options = { autoOpen: true }) =
         }
         // ausente
         return '';
+    };
+
+    const renderEvidenceSectionHtml = (sectionLabel, rawPhotos = [], mod = 'vistoria', parentCodigo = '') => {
+        const normalized = normalizeEvidenceList(rawPhotos, {
+            module: mod,
+            parentId: parentCodigo,
+            parentCodigo,
+        }).filter((e) => e.included_in_report !== false && e.status !== 'removida_rascunho' && e.status !== 'arquivada');
+
+        if (normalized.length === 0) return '';
+
+        return `
+            ${sectionTitle(sectionLabel)}
+            <div style="font-size: 10px; color: #64748b; text-transform: uppercase; margin-bottom: 12px; font-weight: 700;">
+                Total de evidências: ${normalized.length} registro(s) • Referencial: WGS 84 (EPSG:4326)
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 18px;">
+                ${normalized.map((ev, idx) => {
+                    const numStr = String(idx + 1).padStart(2, '0');
+                    const hasCoords = isValidCoordinate(ev.latitude, ev.longitude);
+                    const isRef = ev.location_source === LOCATION_SOURCE.INSPECTION_REFERENCE;
+                    const origemPrecisao = hasCoords
+                        ? `${LOCATION_SOURCE_LABELS[ev.location_source] || 'Informada'}${ev.horizontal_accuracy_m ? `; ± ${ev.horizontal_accuracy_m} m` : ''}`
+                        : (LOCATION_SOURCE_LABELS[ev.location_source] || 'Não disponível');
+                    const refPos = hasCoords
+                        ? `WGS 84 (EPSG:4326); ${isRef ? 'referência geral' : 'posição da captura'}`
+                        : 'Não aplicável';
+                    const captionText = ev.caption || ev.legenda || 'Sem descrição técnica registrada.';
+
+                    return `
+                        <div style="border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background: #ffffff; page-break-inside: avoid; break-inside: avoid;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1;">
+                                <span style="font-size: 11px; font-weight: 900; color: #0B1F3A; text-transform: uppercase;">REGISTRO FOTOGRÁFICO ${numStr}</span>
+                                <span style="font-family: monospace; font-size: 11px; font-weight: 700; color: #334155;">${ev.display_code || `RF-${numStr}`}</span>
+                            </div>
+                            <div style="padding: 12px; background: #ffffff; text-align: center; border-bottom: 1px solid #e2e8f0;">
+                                ${ev.isPdf ? renderPhotoElement(ev) : `<img src="${ev.data || ev.url}" style="max-width: 100%; max-height: 290px; object-fit: contain; display: inline-block; background: #ffffff;" crossorigin="anonymous" />`}
+                            </div>
+                            <div style="padding: 10px 14px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
+                                <div style="font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase;">Descrição técnica</div>
+                                <div style="font-size: 12px; font-weight: 600; color: #0f172a; margin-top: 3px; line-height: 1.4;">${captionText}</div>
+                            </div>
+                            <div style="padding: 10px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; font-size: 10px; background: #ffffff;">
+                                <div>
+                                    <div style="font-size: 8.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Data e hora da captura</div>
+                                    <div style="color: #0f172a; font-weight: 600;">${formatCaptureDateTime(ev)}</div>
+                                </div>
+                                <div>
+                                    <div style="font-size: 8.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Latitude / longitude</div>
+                                    <div style="font-family: monospace; color: #0f172a; font-weight: 600;">${hasCoords ? `${formatCoordinate(ev.latitude)}° / ${formatCoordinate(ev.longitude)}°` : 'Não disponível'}</div>
+                                </div>
+                                <div>
+                                    <div style="font-size: 8.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Origem / precisão</div>
+                                    <div style="color: #0f172a;">${origemPrecisao}</div>
+                                </div>
+                                <div>
+                                    <div style="font-size: 8.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Referencial / posição</div>
+                                    <div style="color: #0f172a;">${refPos}</div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
     };
 
     const renderPhotoElement = (f) => {
@@ -540,21 +610,7 @@ export const generatePDF = async (rawData, type, options = { autoOpen: true }) =
                 return htmlBlocks;
             })()}
 
-            ${data.fotos.length > 0 ? `
-                ${sectionTitle(`${secNum++}. Anexo Fotográfico`)}
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
-                    ${data.fotos.map((f, idx) => `
-                        <div style="border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: white; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); page-break-inside: avoid;">
-                            ${renderPhotoElement(f)}
-                            <div style="padding: 12px; background: white;">
-                                <div style="font-size: 10px; color: #2a5299; font-weight: 800; text-transform: uppercase;">REGISTRO FOTOGRÁFICO</div>
-                                ${renderPhotoMetadata(f)}
-                                ${f.legenda ? `<div style="margin-top: 8px; font-size: 11px; color: #334155; font-weight: 700; line-height: 1.4;">${f.legenda}</div>` : ''}
-                            </div>
-                        </div>
-                    `).join('')}
-                </div>
-            ` : ''}
+            ${renderEvidenceSectionHtml(`${secNum++}. Relatório de Evidências Fotográficas Georreferenciadas`, data.fotos, type, data.vistoriaId)}
         `;
     } else if (isDesinterdicao) {
         contentHtml += `
@@ -601,21 +657,7 @@ export const generatePDF = async (rawData, type, options = { autoOpen: true }) =
                 <p style="margin: 5px 0 0 0; font-size: 12px; color: #1e40af; font-weight: 600;">${data.tipoDesinterdicao === 'Parcial' ? 'O imóvel/área permanece com restrições parciais conforme avaliação.' : 'O imóvel/área encontra-se apto para uso conforme as condições verificadas.'}</p>
             </div>
 
-            ${data.fotos.length > 0 ? `
-                ${sectionTitle('4. Anexo Fotográfico')}
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
-                    ${data.fotos.map((f, idx) => `
-                        <div style="border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: white; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); page-break-inside: avoid;">
-                            ${renderPhotoElement(f)}
-                            <div style="padding: 12px; background: white;">
-                                <div style="font-size: 10px; color: #2a5299; font-weight: 800; text-transform: uppercase;">REGISTRO FOTOGRÁFICO</div>
-                                ${renderPhotoMetadata(f)}
-                                ${f.legenda ? `<div style="margin-top: 8px; font-size: 11px; color: #334155; font-weight: 700; line-height: 1.4;">${f.legenda}</div>` : ''}
-                            </div>
-                        </div>
-                    `).join('')}
-                </div>
-            ` : ''}
+            ${renderEvidenceSectionHtml('4. Relatório de Evidências Fotográficas Georreferenciadas', data.fotos, 'desinterdicao', data.interdicaoId)}
         `;
     } else {
         contentHtml += `
@@ -695,21 +737,7 @@ export const generatePDF = async (rawData, type, options = { autoOpen: true }) =
                 `;
             })()}
 
-            ${data.fotos.length > 0 ? `
-                ${sectionTitle('5. Anexo Fotográfico')}
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
-                    ${data.fotos.map((f, idx) => `
-                        <div style="border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: white; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); page-break-inside: avoid;">
-                            ${renderPhotoElement(f)}
-                            <div style="padding: 12px; background: white;">
-                                <div style="font-size: 10px; color: #2a5299; font-weight: 800; text-transform: uppercase;">REGISTRO FOTOGRÁFICO</div>
-                                ${renderPhotoMetadata(f)}
-                                ${f.legenda ? `<div style="margin-top: 8px; font-size: 11px; color: #334155; font-weight: 700; line-height: 1.4;">${f.legenda}</div>` : ''}
-                            </div>
-                        </div>
-                    `).join('')}
-                </div>
-            ` : ''}
+            ${renderEvidenceSectionHtml('5. Relatório de Evidências Fotográficas Georreferenciadas', data.fotos, 'interdicao', data.interdicaoId)}
         `;
     }
 

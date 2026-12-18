@@ -230,8 +230,11 @@ export function normalizeLegacyEvidence(rawItem, index = 0, context = {}) {
 
     // Se já está no formato V2
     if (rawItem.display_code && rawItem.location_source && rawItem.time_source) {
+        const mergedCaption = String(rawItem.caption || rawItem.legenda || '').trim();
         return {
             ...rawItem,
+            caption: mergedCaption,
+            legenda: mergedCaption,
             sequence: rawItem.sequence || index + 1,
             included_in_report: rawItem.included_in_report !== false,
         };
@@ -283,7 +286,7 @@ export function normalizeLegacyEvidence(rawItem, index = 0, context = {}) {
         altitude_m: rawItem.altitude_m !== undefined && rawItem.altitude_m !== null ? Number(rawItem.altitude_m) : null,
         azimuth_deg: isValidAzimuth(rawItem.azimuth_deg) ? Number(rawItem.azimuth_deg) : null,
         azimuth_ref: rawItem.azimuth_ref || null,
-        caption: String(rawItem.caption ?? rawItem.legenda ?? '').trim(),
+        caption: String(rawItem.caption || rawItem.legenda || '').trim(),
         caption_source: rawItem.caption_source || CAPTION_SOURCE.LEGACY,
         caption_status: rawItem.caption_status || CAPTION_STATUS.APPROVED,
         data: urlOrData,

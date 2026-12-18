@@ -1,5 +1,7 @@
 import { supabase } from './supabase';
 import { initDB, getPendingVistorias } from './db';
+import { syncEvidenceToServer } from './evidencias/evidenceService';
+import { getActiveTenantSync } from './tenantService';
 
 /**
  * 🚀 Função Blindada para Sincronizar Vistorias Offline com o Supabase
@@ -82,7 +84,22 @@ export async function sincronizarVistoriasPendentes(vistoriasLoteOffline) {
                         if (uploadError) throw new Error(`Falha no bucket (Fotos): ${uploadError.message}`);
 
                         const { data: linkAtivo } = supabase.storage.from(NOME_BUCKET).getPublicUrl(caminhoStorage);
-                        fotosProcessadas.push({ ...foto, data: linkAtivo.publicUrl });
+                        let syncedFoto = { ...foto, data: linkAtivo.publicUrl };
+                        if (foto.display_code && foto.idempotency_key) {
+                            try {
+                                const tenantId = vistoria.tenant_id || getActiveTenantSync()?.id;
+                                const v2Res = await syncEvidenceToServer(foto, {
+                                    tenantId,
+                                    parentId: vistoria.supabase_id || vistoria.id || officialId,
+                                    parentCodigo: officialId,
+                                    module: 'vistoria',
+                                });
+                                syncedFoto = { ...v2Res, data: linkAtivo.publicUrl };
+                            } catch (v2Err) {
+                                console.warn('[Sync] Persistência V2 ignorada (fallback legado ativo):', v2Err?.message);
+                            }
+                        }
+                        fotosProcessadas.push(syncedFoto);
                     } else {
                         fotosProcessadas.push(foto); // Se já era Link de um upload anterior, mantém.
                     }

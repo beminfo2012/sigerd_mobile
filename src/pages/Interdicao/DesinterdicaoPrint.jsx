@@ -7,6 +7,8 @@ import { useTenant } from '../../contexts/TenantContext';
 import { initDB } from '../../services/db';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
+import EvidenceReportSection from '../../components/Evidencias/EvidenceReportSection';
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes';
 
 const DesinterdicaoPrint = () => {
     const { id } = useParams();
@@ -195,7 +197,19 @@ const DesinterdicaoPrint = () => {
                             </p>
                         </div>
 
-                        {photos.length > 0 && (
+                        {photos.length > 0 && isEvidenceV2Enabled(tenant, 'desinterdicao') ? (
+                            <div className="page-break pt-6">
+                                <EvidenceReportSection
+                                    sectionNumber="3"
+                                    module="desinterdicao"
+                                    parentId={data.id || data.interdicao_id || data.interdicaoId || ''}
+                                    parentCodigo={data.interdicao_id || data.interdicaoId || ''}
+                                    tenantId={tenant?.id || data.tenant_id || null}
+                                    fotos={photos}
+                                    agentName={data.agente}
+                                />
+                            </div>
+                        ) : photos.length > 0 && (
                             <section className="page-break pt-10">
                                 <h2 className="text-xs font-black text-slate-400 uppercase tracking-[2px] mb-6">3. Anexo Fotográfico</h2>
                                 

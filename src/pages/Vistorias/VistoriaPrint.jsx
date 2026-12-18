@@ -15,6 +15,7 @@ import EvidenceReportSection from '../../components/Evidencias/EvidenceReportSec
 import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes';
 import { generateEvidenceReportPdf } from '../../utils/evidencePdfRenderer';
 import { recordIssuedReportVersion } from '../../services/evidencias/manifestService';
+import { resolveCrossReferences } from '../../services/evidencias/evidenceService';
 
 // Utility component to recalibrate map size and center
 const MapController = ({ lat, lng }) => {
@@ -1065,7 +1066,7 @@ const VistoriaPrint = ({ initialData = null, isDrawerMode = false, onClose = nul
                                     `}} />
                                     <div 
                                         className="print-rich-text text-slate-700 text-xs leading-relaxed text-justify"
-                                        dangerouslySetInnerHTML={{ __html: data.observacoes.replace(/<li data-list="[^"]*">/g, '<li>') }}
+                                        dangerouslySetInnerHTML={{ __html: resolveCrossReferences(data.observacoes, photos).replace(/<li data-list="[^"]*">/g, '<li>') }}
                                     />
                                 </div>
                             </section>
