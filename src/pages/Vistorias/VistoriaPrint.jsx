@@ -10,6 +10,11 @@ import { jsPDF } from 'jspdf';
 import { FileText, Printer, X, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import PdfToImages from '../../components/PdfToImages';
 import PrintLayout from '../../components/PrintLayout';
+import { useTenant } from '../../contexts/TenantContext';
+import EvidenceReportSection from '../../components/Evidencias/EvidenceReportSection';
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes';
+import { generateEvidenceReportPdf } from '../../utils/evidencePdfRenderer';
+import { recordIssuedReportVersion } from '../../services/evidencias/manifestService';
 
 // Utility component to recalibrate map size and center
 const MapController = ({ lat, lng }) => {
@@ -227,6 +232,45 @@ const VistoriaPrint = ({ initialData = null, isDrawerMode = false, onClose = nul
             .catch(() => setDespachos([]));
     }, [data?.vistoriaId, data?.vistoria_id, data?.id, data?.processo, data?.processo_sei]);
 
+    const { tenant } = useTenant();
+    const useEvidenceV2 = isEvidenceV2Enabled(tenant, 'vistoria');
+    const [exportingPdf, setExportingPdf] = useState(false);
+
+    const handleExportEvidencePdf = async () => {
+        if (!data) return;
+        setExportingPdf(true);
+        try {
+            const vCode = data.vistoriaId || data.vistoria_id || '---';
+            const versionRes = await recordIssuedReportVersion({
+                tenantId: tenant?.id || data.tenant_id || '00000000-0000-0000-0000-000000000000',
+                module: 'vistoria',
+                parentId: data.id || vCode,
+                parentCodigo: vCode,
+                evidences: photos,
+                issuedByName: data.agente || null,
+                signedAt: (data.assinaturaAgente || data.assinatura_agente) ? new Date().toISOString() : null,
+            });
+            const pdfRes = await generateEvidenceReportPdf({
+                module: 'vistoria',
+                parentId: data.id || vCode,
+                parentCodigo: vCode,
+                tenant,
+                fotos: photos,
+                referenceLat: lat,
+                referenceLng: lng,
+                agentName: data.agente,
+                verificationCode: versionRes?.version?.verification_code,
+                manifestSha256: versionRes?.version?.manifest_sha256,
+                versionNumber: versionRes?.version?.version_number || 1,
+            });
+            pdfRes.doc.save(`Vistoria_${String(vCode).replace('/', '-')}_Evidencias_A4.pdf`);
+        } catch (err) {
+            alert(err?.message || 'Erro ao exportar PDF A4.');
+        } finally {
+            setExportingPdf(false);
+        }
+    };
+
     const handlePrint = () => {
         window.dispatchEvent(new Event('trigger-map-print-resize'));
         setTimeout(() => window.print(), 800);
@@ -405,8 +449,21 @@ const VistoriaPrint = ({ initialData = null, isDrawerMode = false, onClose = nul
             }
             isLoading={loading}
             onPrint={handlePrint}
-            toolbarExtras={despachos.length > 0 ? (
-                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-xs font-bold text-[#0B1F3A] cursor-pointer select-none">
+            toolbarExtras={
+                <div className="flex items-center gap-2">
+                    {useEvidenceV2 && photos.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={handleExportEvidencePdf}
+                            disabled={exportingPdf}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-60"
+                        >
+                            <FileText size={14} />
+                            {exportingPdf ? 'Gerando A4…' : 'PDF Evidências A4'}
+                        </button>
+                    )}
+                    {despachos.length > 0 && (
+                        <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-xs font-bold text-[#0B1F3A] cursor-pointer select-none">
                     <input
                         type="checkbox"
                         checked={incluirDespacho}
@@ -415,7 +472,9 @@ const VistoriaPrint = ({ initialData = null, isDrawerMode = false, onClose = nul
                     />
                     <span>Imprimir com Despacho ({despachos.length})</span>
                 </label>
-            ) : null}
+                    )}
+                </div>
+            }
         >
             <style>{`
                 @media screen and (min-width: 769px) {
@@ -1054,6 +1113,19 @@ const VistoriaPrint = ({ initialData = null, isDrawerMode = false, onClose = nul
                         )}
                         {/* 8. Relatório Fotográfico */}
                         {photos.length > 0 && (
+                            useEvidenceV2 ? (
+                                <EvidenceReportSection
+                                    sectionNumber={numFotos}
+                                    module="vistoria"
+                                    parentId={data.id || data.vistoriaId || data.vistoria_id || ''}
+                                    parentCodigo={data.vistoriaId || data.vistoria_id || ''}
+                                    tenantId={tenant?.id || data.tenant_id || null}
+                                    fotos={photos}
+                                    referenceLat={lat}
+                                    referenceLng={lng}
+                                    agentName={data.agente}
+                                />
+                            ) : (
                             <section className="mb-6 avoid-break">
                                 <div className="section-header">
                                     <span className="section-header-title">{numFotos}. Relatório Fotográfico</span>
@@ -1098,6 +1170,7 @@ const VistoriaPrint = ({ initialData = null, isDrawerMode = false, onClose = nul
                                     })}
                                 </div>
                             </section>
+                            )
                         )}
 
                     {/* Signatures & Footer info */}

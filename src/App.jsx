@@ -124,6 +124,7 @@ const AlertaCemadenDetail = lazy(() => import('./pages/AlertasCemaden/AlertaDeta
 // Contingency Plan (Lazy)
 const PlanoContingencia = lazy(() => import('./pages/PlanoContingencia'))
 const PlaconPublico = lazy(() => import('./pages/PlanoContingencia/PlaconPublico'))
+const VerificarDocumento = lazy(() => import('./pages/VerificarDocumento'))
 
 // Mapeamento de Capacidade Instalada (MCI)
 const MciDashboard = lazy(() => import('./pages/Mci'))
@@ -200,6 +201,15 @@ const AppContent = ({
     }, [isAuthenticated, userProfile, location.pathname, navigate]);
 
     if (!isAuthenticated || !userProfile) {
+        if (location.pathname.startsWith('/verificar')) {
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<div className="p-20 text-center">Carregando...</div>}>
+                        <VerificarDocumento />
+                    </Suspense>
+                </ErrorBoundary>
+            )
+        }
         if (location.pathname === '/plano-contingencia/publico') {
             return (
                 <ErrorBoundary>
@@ -212,6 +222,16 @@ const AppContent = ({
         return (
             <ErrorBoundary>
                 <Login onLogin={handleLogin} />
+            </ErrorBoundary>
+        )
+    }
+
+    if (location.pathname.startsWith('/verificar')) {
+        return (
+            <ErrorBoundary>
+                <Suspense fallback={<div className="p-20 text-center">Carregando...</div>}>
+                    <VerificarDocumento />
+                </Suspense>
             </ErrorBoundary>
         )
     }

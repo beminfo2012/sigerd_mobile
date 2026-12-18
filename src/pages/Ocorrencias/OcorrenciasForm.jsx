@@ -19,6 +19,9 @@ import { supabase } from '../../services/supabase';
 import { useToast } from '../../components/ToastNotification';
 import { UserContext } from '../../App';
 import { useLocalidades } from '../../hooks/useLocalidades';
+import { useTenant } from '../../contexts/TenantContext';
+import EvidenceGallery from '../../components/Evidencias/EvidenceGallery';
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes';
 
 // CONSTANTS & OPTIONS
 const ORGAOS_OPTIONS = ['Defesa Civil', 'Bombeiros', 'SECOBR', 'Agropecuária', 'Saúde', 'Assistência Social', 'Outro'];
@@ -180,6 +183,8 @@ export default function OcorrenciasForm() {
     const navigate = useNavigate();
     const { toast } = useToast();
     const userProfile = useContext(UserContext);
+    const { tenant } = useTenant();
+    const useEvidenceV2 = isEvidenceV2Enabled(tenant, 'ocorrencia');
     const { bairrosRows: bairrosData, logradouros: logradourosData } = useLocalidades();
 
     const [loading, setLoading] = useState(true);
@@ -1293,7 +1298,22 @@ export default function OcorrenciasForm() {
 
                 {/* FOTOS E ASSINATURAS */}
                 <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
-                    <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-3">Registro Fotográfico ({formData.fotos?.length || 0})</h2>
+                    <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-3">Registro Fotográfico e Evidências ({formData.fotos?.length || 0})</h2>
+                    {useEvidenceV2 ? (
+                        <EvidenceGallery
+                            module="ocorrencia"
+                            parentId={formData.id || formData.ocorrencia_id || ''}
+                            parentCodigo={formData.ocorrencia_id || ''}
+                            tenantId={tenant?.id || userProfile?.tenant_id || null}
+                            userProfile={userProfile}
+                            fotos={formData.fotos || []}
+                            onChange={(updatedFotos) => setFormData((prev) => ({ ...prev, fotos: updatedFotos }))}
+                            referenceLat={formData.lat}
+                            referenceLng={formData.lng}
+                            aiEnabled={tenant?.configuracoes?.evidencias_ia_enabled !== false}
+                        />
+                    ) : (
+                    <>
                     <div className="mb-4">
                         <FileInput onFileSelect={handlePhotoSelect} />
                     </div>
@@ -1345,6 +1365,8 @@ export default function OcorrenciasForm() {
                                 </div>
                             ))}
                         </div>
+                    )}
+                    </>
                     )}
 
                     <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 mt-6">Assinaturas</h2>

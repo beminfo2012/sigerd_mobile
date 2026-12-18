@@ -29,6 +29,9 @@ import CurrencyInput from './components/CurrencyInput';
 import { compressImage } from '../../utils/imageOptimizer';
 import { useToast } from '../../components/ToastNotification';
 import { useLocalidades } from '../../hooks/useLocalidades';
+import { useTenant } from '../../contexts/TenantContext';
+import EvidenceGallery from '../../components/Evidencias/EvidenceGallery';
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes';
 
 const STEPS = [
     { id: 'identificacao', label: 'Identificação' },
@@ -44,6 +47,8 @@ const RedapReportWizard = () => {
     const { relatorioId } = useParams();
     const navigate = useNavigate();
     const user = useContext(UserContext);
+    const { tenant } = useTenant();
+    const useEvidenceV2 = isEvidenceV2Enabled(tenant, 'redap');
     const { toast } = useToast();
     const isDC = redapV3.isDefesaCivilRole(user?.role);
 
@@ -1822,7 +1827,38 @@ const RedapReportWizard = () => {
                             </div>
                         )}
 
-                        {anexos.length === 0 ? (
+                        {useEvidenceV2 ? (
+                            <EvidenceGallery
+                                module="redap"
+                                parentId={report?.id || ''}
+                                parentCodigo={report?.codigo || report?.numero || ''}
+                                tenantId={tenant?.id || user?.tenant_id || null}
+                                userProfile={user}
+                                readOnly={isReadOnly}
+                                fotos={anexos.map((a) => ({
+                                    ...a,
+                                    data: a.data || a.url_preview || a.url,
+                                    url: a.url_preview || a.url || a.data,
+                                    caption: a.caption ?? a.descricao ?? '',
+                                    legenda: a.legenda ?? a.descricao ?? '',
+                                }))}
+                                onChange={(updated) => {
+                                    markDirty();
+                                    setAnexos(
+                                        updated
+                                            .filter((u) => u.status !== 'removida_rascunho' && u.status !== 'arquivada')
+                                            .map((u) => ({
+                                                ...u,
+                                                url_preview: u.data || u.url || u.url_preview,
+                                                descricao: u.caption ?? u.legenda ?? '',
+                                            }))
+                                    );
+                                }}
+                                referenceLat={report?.latitude}
+                                referenceLng={report?.longitude}
+                                aiEnabled={tenant?.configuracoes?.evidencias_ia_enabled !== false}
+                            />
+                        ) : anexos.length === 0 ? (
                             <div className="p-8 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-3">
                                 <Camera size={28} className="mx-auto text-slate-300" />
                                 <p className="text-xs text-slate-500 font-semibold">

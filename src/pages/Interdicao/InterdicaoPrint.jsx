@@ -6,6 +6,9 @@ import L from 'leaflet';
 import { LOGO_DEFESA_CIVIL, LOGO_SIGERD } from '../../utils/reportLogos';
 import { getAllInterdicoesLocal, initDB } from '../../services/db';
 import PrintLayout from '../../components/PrintLayout';
+import { useTenant } from '../../contexts/TenantContext';
+import EvidenceReportSection from '../../components/Evidencias/EvidenceReportSection';
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes';
 
 // Utility component to recalibrate map size and center
 const MapController = ({ lat, lng }) => {
@@ -210,6 +213,8 @@ const InterdicaoPrint = ({ initialData = null, isDrawerMode = false, externalZoo
         };
         loadDesinterdicoes();
     }, [data?.id, data?.interdicao_id, data?.interdicaoId, data?.supabase_id]);
+
+    const { tenant } = useTenant();
 
     const handlePrint = () => {
         window.dispatchEvent(new Event('trigger-map-print-resize'));
@@ -527,6 +532,19 @@ const InterdicaoPrint = ({ initialData = null, isDrawerMode = false, externalZoo
 
                     {/* 5. Relatório Fotográfico */}
                     {photos.length > 0 && (
+                        isEvidenceV2Enabled(tenant, 'interdicao') ? (
+                            <EvidenceReportSection
+                                sectionNumber="6"
+                                module="interdicao"
+                                parentId={data.id || data.interdicaoId || data.interdicao_id || ''}
+                                parentCodigo={data.interdicaoId || data.interdicao_id || ''}
+                                tenantId={tenant?.id || data.tenant_id || null}
+                                fotos={photos}
+                                referenceLat={data.latitude}
+                                referenceLng={data.longitude}
+                                agentName={data.agente}
+                            />
+                        ) : (
                         <section className="mb-10">
                             <div className="flex items-center gap-2 mb-6">
                                 <div className="w-1 h-5 bg-pink-500 rounded-full"></div>
@@ -553,6 +571,7 @@ const InterdicaoPrint = ({ initialData = null, isDrawerMode = false, externalZoo
                                 ))}
                             </div>
                         </section>
+                        )
                     )}
 
                     {/* Footer / Signatures */}

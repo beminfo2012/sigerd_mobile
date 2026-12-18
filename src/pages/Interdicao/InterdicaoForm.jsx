@@ -16,6 +16,9 @@ import { useToast } from '../../components/ToastNotification'
 import ConfirmModal from '../../components/ConfirmModal'
 import ImageEditor from '../../components/ImageEditor'
 import { useLocalidades } from '../../hooks/useLocalidades'
+import { useTenant } from '../../contexts/TenantContext'
+import EvidenceGallery from '../../components/Evidencias/EvidenceGallery'
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes'
 
 
 const SearchableInput = ({
@@ -106,6 +109,8 @@ const SearchableInput = ({
 
 const InterdicaoForm = ({ onBack, initialData, onDesinterdicao, onEditDesinterdicao }) => {
     const userProfile = useContext(UserContext)
+    const { tenant } = useTenant()
+    const useEvidenceV2 = isEvidenceV2Enabled(tenant, 'interdicao')
     const { toast } = useToast()
     const navigate = useNavigate()
     const { bairrosRows: bairrosData, logradouros: logradourosData } = useLocalidades()
@@ -910,6 +915,20 @@ const InterdicaoForm = ({ onBack, initialData, onDesinterdicao, onEditDesinterdi
                         <span className="text-xs bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 px-3 py-1 rounded-full font-black uppercase">{formData.fotos.length} fotos</span>
                     </div>
 
+                    {useEvidenceV2 ? (
+                        <EvidenceGallery
+                            module="interdicao"
+                            parentId={formData.id || formData.interdicaoId || ''}
+                            parentCodigo={formData.interdicaoId || ''}
+                            tenantId={tenant?.id || userProfile?.tenant_id || null}
+                            userProfile={userProfile}
+                            fotos={formData.fotos}
+                            onChange={(updatedFotos) => setFormData((prev) => ({ ...prev, fotos: updatedFotos }))}
+                            referenceLat={formData.latitude}
+                            referenceLng={formData.longitude}
+                            aiEnabled={tenant?.configuracoes?.evidencias_ia_enabled !== false}
+                        />
+                    ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                         <FileInput onFileSelect={handlePhotoSelect} className="h-32" />
                         {formData.fotos.map((foto, idx) => (
@@ -952,6 +971,7 @@ const InterdicaoForm = ({ onBack, initialData, onDesinterdicao, onEditDesinterdi
                             </div>
                         ))}
                     </div>
+                    )}
 
                 </section>
 

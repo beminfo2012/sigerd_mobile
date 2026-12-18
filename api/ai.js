@@ -15,7 +15,7 @@ export default async function handler(request, response) {
     }
 
     try {
-        const { text, category, context, type = 'refine' } = request.body;
+        const { text, category, context, type = 'refine', action, systemPrompt, image } = request.body;
 
         const genAI = new GoogleGenerativeAI(API_KEY);
 
@@ -25,6 +25,31 @@ export default async function handler(request, response) {
             "gemini-2.5-flash",
             "gemini-2.5-pro"
         ];
+
+        if (action === 'suggest_evidence_caption' && image) {
+            const match = String(image).match(/^data:([^;]+);base64,(.+)$/);
+            if (!match) {
+                return response.status(400).json({ error: 'Formato de imagem inválido para sugestão de legenda.' });
+            }
+            const mimeType = match[1];
+            const base64Data = match[2];
+            for (const modelName of MODELS_TO_TRY) {
+                try {
+                    const model = genAI.getGenerativeModel({ model: modelName });
+                    const result = await model.generateContent([
+                        systemPrompt || 'Descreva objetivamente os elementos visualmente observáveis nesta fotografia de Defesa Civil, sem diagnosticar riscos.',
+                        { inlineData: { mimeType, data: base64Data } },
+                    ]);
+                    const caption = result.response.text()?.trim();
+                    if (caption) {
+                        return response.status(200).json({ caption, modelVersion: modelName });
+                    }
+                } catch (e) {
+                    console.warn(`[AI Proxy] Caption failed with ${modelName}:`, e.message);
+                }
+            }
+            return response.status(502).json({ error: 'Não foi possível gerar sugestão no momento.' });
+        }
 
         let prompt = "";
 

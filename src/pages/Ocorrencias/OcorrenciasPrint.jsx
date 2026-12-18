@@ -11,6 +11,9 @@ import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import PdfToImages from '../../components/PdfToImages';
 import PrintLayout from '../../components/PrintLayout';
+import { useTenant } from '../../contexts/TenantContext';
+import EvidenceReportSection from '../../components/Evidencias/EvidenceReportSection';
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes';
 
 // Utility component to recalibrate map size and center
 const MapController = ({ lat, lng }) => {
@@ -146,6 +149,8 @@ const OcorrenciasPrint = ({ initialData = null, isDrawerMode = false, onClose = 
             .then(list => setDespachos(list || []))
             .catch(() => setDespachos([]));
     }, [data?.ocorrencia_id_format, data?.ocorrencia_id, id]);
+
+    const { tenant } = useTenant();
 
     const handlePrint = () => {
         window.dispatchEvent(new Event('trigger-map-print-resize'));
@@ -713,6 +718,19 @@ const OcorrenciasPrint = ({ initialData = null, isDrawerMode = false, onClose = 
 
                         {/* 9. Relatório Fotográfico */}
                         {hasPhotos && (
+                            isEvidenceV2Enabled(tenant, 'ocorrencia') ? (
+                                <EvidenceReportSection
+                                    sectionNumber={numFotos}
+                                    module="ocorrencia"
+                                    parentId={data.id || data.ocorrencia_id || ''}
+                                    parentCodigo={data.ocorrencia_id || ''}
+                                    tenantId={tenant?.id || data.tenant_id || null}
+                                    fotos={photos}
+                                    referenceLat={data.lat || data.latitude}
+                                    referenceLng={data.lng || data.longitude}
+                                    agentName={data.agente || data.responsavel}
+                                />
+                            ) : (
                             <section className="mb-6 avoid-break">
                                 <div className="section-header">
                                     <span className="section-header-title">{numFotos}. Relatório Fotográfico</span>
@@ -757,6 +775,7 @@ const OcorrenciasPrint = ({ initialData = null, isDrawerMode = false, onClose = 
                                     })}
                                 </div>
                             </section>
+                            )
                         )}
 
                     {/* Signatures & Footer info */}

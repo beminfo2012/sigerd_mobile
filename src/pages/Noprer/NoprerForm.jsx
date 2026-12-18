@@ -16,6 +16,9 @@ import toast from 'react-hot-toast';
 import NortisQuickSearch from '../../components/NortisQuickSearch';
 import NortisIAValidation from '../../components/NortisIAValidation';
 import { nortisIaService } from '../../services/nortisIaService';
+import { useTenant } from '../../contexts/TenantContext';
+import EvidenceGallery from '../../components/Evidencias/EvidenceGallery';
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes';
 
 const STEPS = [
     { id: 1, label: 'Responsável' },
@@ -28,6 +31,8 @@ const STEPS = [
 const NoprerForm = () => {
     const navigate = useNavigate();
     const userProfile = useContext(UserContext);
+    const { tenant } = useTenant();
+    const useEvidenceV2 = isEvidenceV2Enabled(tenant, 'noprer');
     const { fetchNoprerById, atualizarNoprer, criarNoprer, salvarNoprerRascunho, fetchRascunhoById, deletarRascunho } = useNoprer();
     const [salvando, setSalvando] = useState(false);
     const { calcularDatasFormulario } = usePrazo();
@@ -676,6 +681,20 @@ const NoprerForm = () => {
                                 <p className="text-xs text-blue-800">Recomendado: mínimo 3 fotos (visão geral da fachada, detalhe do risco principal, e entorno/vizinhança).</p>
                             </div>
 
+                            {useEvidenceV2 ? (
+                                <EvidenceGallery
+                                    module="noprer"
+                                    parentId={formData.id || id || ''}
+                                    parentCodigo={formData.numero_noprer || ''}
+                                    tenantId={tenant?.id || userProfile?.tenant_id || null}
+                                    userProfile={userProfile}
+                                    fotos={formData.fotos || []}
+                                    onChange={(updatedFotos) => setFormData((prev) => ({ ...prev, fotos: updatedFotos }))}
+                                    referenceLat={formData.latitude}
+                                    referenceLng={formData.longitude}
+                                    aiEnabled={tenant?.configuracoes?.evidencias_ia_enabled !== false}
+                                />
+                            ) : (
                             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                                 {/* Simulador de Fotos */}
                                 {formData.fotos.map((foto, idx) => (
@@ -697,6 +716,7 @@ const NoprerForm = () => {
                                     </button>
                                 )}
                             </div>
+                            )}
                         </div>
                     </div>
                 )}

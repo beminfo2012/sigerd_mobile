@@ -23,6 +23,10 @@ import { refineReportText } from '../../services/ai'
 import ConfirmModal from '../../components/ConfirmModal'
 import DespachoModal from '../../components/DespachoModal'
 import RiskAreaModal from '../../components/RiskAreaModal'
+import { useTenant } from '../../contexts/TenantContext'
+import EvidenceGallery from '../../components/Evidencias/EvidenceGallery'
+import { isEvidenceV2Enabled } from '../../services/evidencias/evidenceTypes'
+import { capturePhotoGpsFix } from '../../services/evidencias/gpsCapture'
 import RichTextEditor from '../../components/Editor/RichTextEditor'
 import DocumentReferencesManager from '../../components/DocumentReferencesManager'
 import RedapLocationPickerModal from '../Redap/components/RedapLocationPickerModal'
@@ -299,6 +303,8 @@ const SearchableInput = ({
 
 const VistoriaForm = ({ onBack, initialData = null }) => {
     const userProfile = useContext(UserContext)
+    const { tenant } = useTenant()
+    const useEvidenceV2 = isEvidenceV2Enabled(tenant, 'vistoria')
     const navigate = useNavigate()
     const { toast } = useToast()
     const { bairrosRows: bairrosData, logradouros: logradourosData } = useLocalidades()
@@ -800,37 +806,15 @@ const VistoriaForm = ({ onBack, initialData = null }) => {
                         let fonteMetadados = 'ausente';
 
                         if (source === 'camera') {
-                            let currentLat = formData.latitude;
-                            let currentLng = formData.longitude;
-
-                            if (!currentLat || !currentLng) {
-                                try {
-                                    if (navigator.geolocation) {
-                                        const pos = await new Promise((res, rej) => {
-                                            navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 5000 });
-                                        });
-                                        currentLat = pos.coords.latitude.toFixed(6);
-                                        currentLng = pos.coords.longitude.toFixed(6);
-                                        
-                                        setFormData(prev => ({
-                                            ...prev,
-                                            latitude: currentLat,
-                                            longitude: currentLng,
-                                            coordenadas: `${currentLat}, ${currentLng}`
-                                        }));
-                                    }
-                                } catch (e) {
-                                    console.warn("Could not capture GPS on the spot:", e);
-                                }
-                            }
-
-                            if (currentLat && currentLng) {
-                                finalCoords = { lat: currentLat, lng: currentLng };
+                            // Captura individual de GPS por fotografia (não reutiliza silenciosamente coordenadas gerais da vistoria)
+                            const gps = await capturePhotoGpsFix();
+                            if (gps.latitude !== null && gps.longitude !== null) {
+                                finalCoords = { lat: gps.latitude, lng: gps.longitude };
                                 finalTimestamp = new Date();
                                 metadadosVerificados = true;
                                 fonteMetadados = 'gps_device';
                             } else {
-                                alert("Não foi possível capturar GPS para a foto. A imagem será salva sem selo de localização verificado.");
+                                alert("Não foi possível capturar GPS individual para a foto. A imagem será salva sem coordenadas.");
                             }
                         } else if (source === 'gallery') {
                             if (meta.coords && meta.timestamp) {
@@ -2444,11 +2428,33 @@ const VistoriaForm = ({ onBack, initialData = null }) => {
                     <Card className="p-6 sm:p-8 space-y-6 dark:bg-slate-800 border-slate-100 dark:border-slate-700 overflow-hidden">
                         <div className="flex items-center justify-between bg-[#1e3a5f] text-white p-3 -mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-6">
                             <h3 className="font-bold uppercase text-xs tracking-widest flex items-center gap-2">
-                                7. Fotos
+                                7. Fotos e Evidências Georreferenciadas
                             </h3>
                             <span className="bg-white/10 text-white text-[10px] font-black px-3 py-1 rounded-sm">{formData.fotos.length} ANEXOS</span>
                         </div>
 
+                        {useEvidenceV2 ? (
+                            <EvidenceGallery
+                                module="vistoria"
+                                parentId={formData.id || formData.vistoriaId || ''}
+                                parentCodigo={formData.vistoriaId || ''}
+                                tenantId={tenant?.id || userProfile?.tenant_id || null}
+                                userProfile={userProfile}
+                                fotos={formData.fotos}
+                                onChange={(updatedFotos) => setFormData((prev) => ({ ...prev, fotos: updatedFotos }))}
+                                referenceLat={formData.latitude}
+                                referenceLng={formData.longitude}
+                                aiEnabled={tenant?.configuracoes?.evidencias_ia_enabled !== false}
+                                onInsertCrossRef={(refText) =>
+                                    setFormData((prev) => ({
+                                        ...prev,
+                                        observacoes: prev.observacoes
+                                            ? `${prev.observacoes.trim()} (${refText})`
+                                            : refText,
+                                    }))
+                                }
+                            />
+                        ) : (
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                             <FileInput onFileSelect={handlePhotoSelect} className="h-32" />
                             {formData.fotos.map((foto, idx) => (
@@ -2518,6 +2524,7 @@ const VistoriaForm = ({ onBack, initialData = null }) => {
                                 </div>
                             ))}
                         </div>
+                        )}
                     </Card>
 
                     {/* Seção: Vinculação ao Processo & Histórico de Despachos */}
