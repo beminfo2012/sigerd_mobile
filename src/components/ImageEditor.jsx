@@ -879,7 +879,7 @@ const ImageEditor = ({ imageUrl, photoData = null, onSave, onCancel }) => {
     return (
         <div 
             ref={containerRef}
-            className="fixed inset-0 z-[6000] bg-slate-950 flex flex-col items-center overflow-hidden select-none font-sans"
+            className="fixed inset-0 z-[6000] bg-slate-950 flex flex-col items-center overflow-hidden select-none font-sans pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
         >
             {/* Top Toolbar - Frame Mode: dedicated minimal header */}
             {mode === 'frame' ? (

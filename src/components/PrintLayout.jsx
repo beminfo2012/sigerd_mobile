@@ -193,7 +193,7 @@ export default function PrintLayout({
 
             {/* BARRA DE OPÇÕES SUPERIOR (FIXA) */}
             {!hideHeader && (
-                <div className="no-print fixed top-0 left-0 right-0 h-16 bg-[#0B1F3A]/95 backdrop-blur-md border-b border-white/10 z-[9999] flex items-center justify-between px-6 shadow-xl">
+                <div className="no-print fixed top-0 left-0 right-0 min-h-[4rem] pt-[calc(8px+env(safe-area-inset-top))] pb-2 bg-[#0B1F3A]/95 backdrop-blur-md border-b border-white/10 z-[9999] flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 shadow-xl">
                     <div className="flex items-center gap-4">
                         <div className="w-8 h-8 rounded-lg bg-blue-600/10 flex items-center justify-center border border-blue-500/20">
                             <FileText size={16} className="text-blue-400" />

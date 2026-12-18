@@ -498,7 +498,7 @@ const CameraModal = ({ isOpen, onClose, onCapture }) => {
                     )}
                     
                     {/* Header Controls Overlay */}
-                    <div className="absolute top-0 inset-x-0 p-5 flex justify-between items-center bg-gradient-to-b from-black/85 via-black/40 to-transparent z-[10020] pointer-events-auto">
+                    <div className="absolute top-0 inset-x-0 px-5 pb-5 pt-[calc(20px+env(safe-area-inset-top))] flex justify-between items-center bg-gradient-to-b from-black/85 via-black/40 to-transparent z-[10020] pointer-events-auto">
                         <button 
                             type="button" 
                             onClick={handleCloseAttempt} 

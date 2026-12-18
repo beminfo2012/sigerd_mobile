@@ -6,7 +6,7 @@ export default function MobileHeader({ userProfile }) {
     const avatarLetter = userProfile?.full_name?.charAt(0)?.toUpperCase() || 'U';
 
     return (
-        <header className="md:hidden shrink-0 bg-gradient-to-b from-navy-900 to-navy-800 px-[22px] pt-4 pb-5 flex items-center justify-between z-50">
+        <header className="md:hidden shrink-0 bg-gradient-to-b from-navy-900 to-navy-800 px-[max(18px,env(safe-area-inset-left))] pr-[max(18px,env(safe-area-inset-right))] pt-[calc(14px+env(safe-area-inset-top))] pb-4 flex items-center justify-between z-50">
             <div className="flex items-center gap-[11px]">
                 <img src="/logo_header.png" alt="SIGERD" className="w-[34px] h-[34px] shrink-0 object-contain" />
                 <div className="flex flex-col">

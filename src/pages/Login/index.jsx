@@ -6,7 +6,7 @@ const MobileLoginView = ({
     username, setUsername, password, setPassword, loading, error, handleSubmit, handleBiometricLogin, showPassword, setShowPassword
 }) => (
     <div
-        className="fixed inset-0 w-screen h-screen flex flex-col items-center overflow-hidden font-sans pt-8 pb-7 px-8"
+        className="fixed inset-0 w-screen h-[100dvh] flex flex-col items-center overflow-y-auto font-sans pt-[calc(24px+env(safe-area-inset-top))] pb-[calc(20px+env(safe-area-inset-bottom))] px-[max(20px,env(safe-area-inset-left))]"
         style={{ background: 'radial-gradient(120% 70% at 50% 0%, #16224a 0%, #0e1836 45%, #091230 100%)' }}
     >
         {/* logo */}
