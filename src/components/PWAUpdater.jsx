@@ -150,51 +150,53 @@ const PWAUpdater = () => {
 
     return (
         <>
-            {/* Card centralizado, clean e moderno de atualização disponível (Web e Mobile) */}
+            {/* Card de atualização estilo iOS/glassmorphism (compacto e translúcido no Web e Mobile) */}
             {hasUpdate && (
                 <div
                     role="alertdialog"
                     aria-live="assertive"
-                    className="fixed inset-0 z-[1100] bg-slate-950/55 backdrop-blur-md flex items-center justify-center p-5"
+                    className="fixed inset-0 z-[1100] bg-slate-950/35 backdrop-blur-sm flex items-center justify-center p-5"
                 >
-                    <div className="w-full max-w-[380px] bg-white dark:bg-slate-900 rounded-3xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.45)] border border-slate-200/80 dark:border-slate-700/70 p-6 text-center space-y-5 animate-in fade-in zoom-in-95 duration-200">
-                        {/* Ícone clean com halo sutil */}
-                        <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-blue-600/25">
-                            <Sparkles size={26} strokeWidth={2} />
+                    <div
+                        style={{ borderRadius: '24px' }}
+                        className="w-full max-w-[295px] md:max-w-[320px] bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.35)] border border-white/60 dark:border-slate-700/60 overflow-hidden text-center animate-in fade-in zoom-in-95 duration-200"
+                    >
+                        <div className="px-5 pt-5 pb-4 space-y-2.5">
+                            <div className="mx-auto w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-blue-500/25">
+                                <Sparkles size={20} strokeWidth={2} />
+                            </div>
+
+                            <div className="space-y-1">
+                                <h2 className="text-[16px] font-bold text-slate-900 dark:text-white tracking-tight">
+                                    Atualização Disponível
+                                </h2>
+                                <p className="text-[12.5px] text-slate-600 dark:text-slate-300 leading-snug">
+                                    Uma nova versão do SIGERD está pronta com melhorias e correções.
+                                </p>
+                            </div>
+
+                            <div className="inline-flex items-center justify-center gap-2 bg-slate-900/5 dark:bg-white/10 rounded-full px-3 py-1 text-[11px]">
+                                <span className="font-mono font-medium text-slate-500 dark:text-slate-400">
+                                    v{remoteUpdateInfo?.currentVersion || APP_VERSION}
+                                </span>
+                                <ArrowRight size={12} className="text-slate-400" />
+                                <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+                                    {remoteUpdateInfo?.remoteVersion ? `v${remoteUpdateInfo.remoteVersion}` : 'Nova'}
+                                </span>
+                            </div>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <span className="inline-block text-[10px] font-extrabold uppercase tracking-[2px] text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-3 py-1 rounded-full">
-                                Atualização disponível
-                            </span>
-                            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight pt-1">
-                                Nova versão do SIGERD
-                            </h2>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-[280px] mx-auto">
-                                Há melhorias e correções prontas para uso. Atualize agora para continuar com a versão mais recente.
-                            </p>
+                        <div className="border-t border-slate-200/70 dark:border-slate-700/70">
+                            <button
+                                type="button"
+                                onClick={handleForceUpdate}
+                                disabled={isUpdating}
+                                className="w-full py-3.5 px-4 text-[15px] font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50/60 dark:hover:bg-blue-950/40 active:bg-blue-100/60 flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
+                            >
+                                <RefreshCw size={16} className={isUpdating ? 'animate-spin' : ''} />
+                                {isUpdating ? 'Atualizando…' : 'Atualizar Agora'}
+                            </button>
                         </div>
-
-                        {/* Pill de comparação de versão */}
-                        <div className="inline-flex items-center justify-center gap-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-2xl px-4 py-2.5 text-xs">
-                            <span className="font-mono font-semibold text-slate-500 dark:text-slate-400">
-                                v{remoteUpdateInfo?.currentVersion || APP_VERSION}
-                            </span>
-                            <ArrowRight size={14} className="text-slate-400" />
-                            <span className="font-mono font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg">
-                                {remoteUpdateInfo?.remoteVersion ? `v${remoteUpdateInfo.remoteVersion}` : 'Nova'}
-                            </span>
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={handleForceUpdate}
-                            disabled={isUpdating}
-                            className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.98] text-white font-bold text-sm py-3.5 px-5 rounded-2xl shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-70 transition-all"
-                        >
-                            <RefreshCw size={17} className={isUpdating ? 'animate-spin' : ''} />
-                            {isUpdating ? 'Atualizando aplicativo…' : 'Atualizar Agora'}
-                        </button>
                     </div>
                 </div>
             )}

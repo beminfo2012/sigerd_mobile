@@ -2989,25 +2989,26 @@ const VistoriaForm = ({ onBack, initialData = null }) => {
                     />
                 </div>
             )}
-            {/* Floating Navigation Controls (Scroll to Top / Bottom) */}
-            <div className="floating-scroll-arrows fixed bottom-6 right-6 z-30 flex flex-col gap-2.5 animate-in fade-in zoom-in-95 duration-300 pointer-events-auto print:hidden">
+            {/* Floating Navigation Controls (iPhone-style translucent pill above bottom bar) */}
+            <div className="floating-scroll-arrows fixed bottom-[calc(88px+env(safe-area-inset-bottom))] md:bottom-6 right-3.5 md:right-6 z-30 flex flex-col bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border border-slate-200/80 dark:border-slate-700/80 rounded-full shadow-[0_8px_24px_rgba(15,23,42,0.14)] overflow-hidden animate-in fade-in zoom-in-95 duration-300 pointer-events-auto print:hidden">
                 <button
                     type="button"
                     onClick={scrollToTop}
-                    className="p-3 bg-[#1e3a5f] hover:bg-[#2a5299] text-white rounded-2xl shadow-2xl border border-white/20 backdrop-blur-md transition-all active:scale-95 group focus:outline-none focus:ring-2 focus:ring-blue-400"
-                    title="Rolar de vez para o topo"
+                    className="p-2.5 md:p-3 text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 transition-all active:scale-90 focus:outline-none"
+                    title="Rolar para o topo"
                     aria-label="Ir para o topo"
                 >
-                    <ChevronUp size={22} className="group-hover:-translate-y-0.5 transition-transform duration-200" />
+                    <ChevronUp size={19} strokeWidth={2.2} />
                 </button>
+                <div className="h-[1px] w-full bg-slate-200/80 dark:bg-slate-700/80" />
                 <button
                     type="button"
                     onClick={scrollToBottom}
-                    className="p-3 bg-[#1e3a5f] hover:bg-[#2a5299] text-white rounded-2xl shadow-2xl border border-white/20 backdrop-blur-md transition-all active:scale-95 group focus:outline-none focus:ring-2 focus:ring-blue-400"
-                    title="Rolar de vez para o final"
+                    className="p-2.5 md:p-3 text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 transition-all active:scale-90 focus:outline-none"
+                    title="Rolar para o final"
                     aria-label="Ir para o final"
                 >
-                    <ChevronDown size={22} className="group-hover:translate-y-0.5 transition-transform duration-200" />
+                    <ChevronDown size={19} strokeWidth={2.2} />
                 </button>
             </div>
         </div >
