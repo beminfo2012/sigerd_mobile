@@ -135,6 +135,7 @@ const NoprerModule = lazy(() => import('./pages/Noprer'))
 
 // NORTIS
 const NortisModule = lazy(() => import('./pages/Nortis'))
+const MapaEvidencias = lazy(() => import('./pages/MapaEvidencias'))
 
 // Histórico e Indicadores Anuais
 const HistoricoAnual = lazy(() => import('./pages/HistoricoAnual'))
@@ -840,6 +841,13 @@ const AppContent = ({
                                 <Route path="/nortis/*" element={
                                     <ProtectedRoute user={userProfile} allowedRoles={AGENT_ROLES}>
                                         <NortisModule />
+                                    </ProtectedRoute>
+                                } />
+
+                                {/* Mapa de Evidências Fotográficas */}
+                                <Route path="/mapa-evidencias" element={
+                                    <ProtectedRoute user={userProfile} allowedRoles={AGENT_ROLES}>
+                                        <MapaEvidencias />
                                     </ProtectedRoute>
                                 } />
 

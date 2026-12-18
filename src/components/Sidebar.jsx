@@ -31,7 +31,8 @@ import {
     Calculator,
     HeartHandshake,
     Flame,
-    Book
+    Book,
+    Camera
 } from 'lucide-react';
 import HumanitarianIcon from './HumanitarianIcon';
 import { syncPendingData, getPendingSyncCount, clearLocalData } from '../services/db';
@@ -152,6 +153,13 @@ const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP
             label: 'Vistorias',
             icon: ClipboardList,
             path: '/vistorias',
+            moduleId: 'vistorias',
+            roles: AGENT_ROLES
+        },
+        {
+            label: 'Mapa de Evidências',
+            icon: Camera,
+            path: '/mapa-evidencias',
             moduleId: 'vistorias',
             roles: AGENT_ROLES
         },
