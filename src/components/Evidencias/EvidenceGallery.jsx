@@ -41,7 +41,7 @@ import {
     normalizeEvidenceList,
     syncEvidenceToServer,
 } from '../../services/evidencias/evidenceService';
-import { suggestTechnicalCaption } from '../../services/evidencias/aiCaptionService';
+import { suggestTechnicalCaption, suggestBatchTechnicalCaptions } from '../../services/evidencias/aiCaptionService';
 
 /**
  * Componente compartilhado de Evidências Fotográficas Georreferenciadas (Seção 5).
@@ -70,6 +70,8 @@ export default function EvidenceGallery({
     const [showOriginalInZoom, setShowOriginalInZoom] = useState(false);
     const [syncingPending, setSyncingPending] = useState(false);
     const [aiDrafts, setAiDrafts] = useState({}); // { [id]: { text, modelVersion, loading, error } }
+    const [selectedForAiIds, setSelectedForAiIds] = useState([]);
+    const [batchAiProgress, setBatchAiProgress] = useState(null); // { current, total } | null
     const [locationEditTarget, setLocationEditTarget] = useState(null);
     const [manualLat, setManualLat] = useState('');
     const [manualLng, setManualLng] = useState('');
@@ -249,6 +251,85 @@ export default function EvidenceGallery({
         });
     };
 
+    const imageEvidences = useMemo(
+        () => activeEvidences.filter((e) => !e.isPdf && (e.data || e.url)),
+        [activeEvidences]
+    );
+
+    const toggleSelectForAi = (id) => {
+        setSelectedForAiIds((prev) =>
+            prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+        );
+    };
+
+    const handleSelectAllForAi = () => {
+        if (selectedForAiIds.length === imageEvidences.length) {
+            setSelectedForAiIds([]);
+        } else {
+            setSelectedForAiIds(imageEvidences.map((e) => e.id));
+        }
+    };
+
+    const handleBatchSuggestAiCaptions = async () => {
+        const targets = imageEvidences.filter((e) => selectedForAiIds.includes(e.id));
+        if (targets.length === 0 || !aiEnabled) return;
+
+        setBatchAiProgress({ current: 0, total: targets.length });
+        const loadingState = {};
+        targets.forEach((t) => {
+            loadingState[t.id] = { loading: true, text: '', error: null };
+        });
+        setAiDrafts((prev) => ({ ...prev, ...loadingState }));
+
+        const results = await suggestBatchTechnicalCaptions({
+            items: targets,
+            module,
+            aiEnabled,
+            onProgress: (current, total) => setBatchAiProgress({ current, total }),
+        });
+
+        const nextDrafts = {};
+        results.forEach((r) => {
+            nextDrafts[r.id] = r.ok
+                ? { loading: false, text: r.suggestion, modelVersion: r.modelVersion, error: null }
+                : { loading: false, text: '', error: r.error };
+        });
+        setAiDrafts((prev) => ({ ...prev, ...nextDrafts }));
+        setBatchAiProgress(null);
+    };
+
+    const pendingAiDraftIds = useMemo(
+        () => Object.keys(aiDrafts).filter((id) => !aiDrafts[id]?.loading && aiDrafts[id]?.text),
+        [aiDrafts]
+    );
+
+    const handleApproveAllAiDrafts = () => {
+        if (pendingAiDraftIds.length === 0) return;
+        let updated = [...evidences];
+        pendingAiDraftIds.forEach((id) => {
+            const ev = updated.find((item) => String(item.id) === String(id));
+            const draft = aiDrafts[id];
+            if (ev && draft?.text) {
+                updated = updateEvidenceCaption(updated, ev.id, {
+                    caption: draft.text,
+                    captionSource: CAPTION_SOURCE.AI_SUGGESTED,
+                    captionStatus: CAPTION_STATUS.APPROVED,
+                    reviewerId: userProfile?.id || null,
+                    reviewerName: userProfile?.full_name || userProfile?.nome || null,
+                    aiModelVersion: draft.modelVersion,
+                    expectedRevision: ev.revision || 1,
+                });
+            }
+        });
+        onChange(updated);
+        setAiDrafts((prev) => {
+            const copy = { ...prev };
+            pendingAiDraftIds.forEach((id) => delete copy[id]);
+            return copy;
+        });
+        setSelectedForAiIds([]);
+    };
+
     const openManualLocationModal = (ev) => {
         setLocationEditTarget(ev);
         setManualLat(ev.latitude !== null && ev.latitude !== undefined ? String(ev.latitude) : '');
@@ -315,7 +396,41 @@ export default function EvidenceGallery({
                         <Camera size={15} className="text-blue-700" />
                         <span>{activeEvidences.length} evidência(s) no acervo</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {!readOnly && aiEnabled && imageEvidences.length > 0 && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={handleSelectAllForAi}
+                                    className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 min-h-[36px]"
+                                >
+                                    {selectedForAiIds.length === imageEvidences.length ? 'Desmarcar fotos' : 'Selecionar p/ IA'}
+                                </button>
+                                {selectedForAiIds.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={handleBatchSuggestAiCaptions}
+                                        disabled={Boolean(batchAiProgress)}
+                                        className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white min-h-[36px] disabled:opacity-60"
+                                    >
+                                        <Sparkles size={13} />
+                                        {batchAiProgress
+                                            ? `Analisando ${batchAiProgress.current}/${batchAiProgress.total}…`
+                                            : `Gerar legendas IA (${selectedForAiIds.length})`}
+                                    </button>
+                                )}
+                                {pendingAiDraftIds.length > 1 && (
+                                    <button
+                                        type="button"
+                                        onClick={handleApproveAllAiDrafts}
+                                        className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white min-h-[36px]"
+                                    >
+                                        <Check size={13} />
+                                        Aprovar todas ({pendingAiDraftIds.length})
+                                    </button>
+                                )}
+                            </>
+                        )}
                         {pendingCount > 0 && parentId && tenantId && !readOnly && (
                             <button
                                 type="button"
@@ -371,6 +486,15 @@ export default function EvidenceGallery({
                             {/* Cabeçalho da ficha */}
                             <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
+                                    {!readOnly && aiEnabled && !ev.isPdf && (
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedForAiIds.includes(ev.id)}
+                                            onChange={() => toggleSelectForAi(ev.id)}
+                                            aria-label={`Selecionar ${ev.display_code} para gerar legenda com IA`}
+                                            className="w-4 h-4 rounded accent-indigo-600 cursor-pointer shrink-0"
+                                        />
+                                    )}
                                     <span className="text-[11px] font-black text-blue-800 uppercase tracking-wide">
                                         Foto {String(idx + 1).padStart(2, '0')}
                                     </span>

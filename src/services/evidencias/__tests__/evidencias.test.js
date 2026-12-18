@@ -24,7 +24,7 @@ import {
     syncEvidenceToServer,
 } from '../evidenceService.js';
 import { buildIntegrityManifest, generateOpaqueVerificationCode } from '../manifestService.js';
-import { suggestTechnicalCaption } from '../aiCaptionService.js';
+import { suggestTechnicalCaption, suggestBatchTechnicalCaptions } from '../aiCaptionService.js';
 import { groupCoincidentPoints } from '../../../components/Evidencias/EvidenceMap.jsx';
 import { buildQrMatrix } from '../../../utils/qrCodeGenerator.js';
 import { generateEvidenceReportPdf } from '../../../utils/evidencePdfRenderer.js';
@@ -163,6 +163,21 @@ describe('Evidências Fotográficas Georreferenciadas V2 — Matriz CA-01 a CA-1
         });
         expect(resErr.ok).toBe(false);
         expect(resErr.error).toContain('Network offline');
+
+        const batchFetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ caption: 'Vista frontal do talude com vegetação rasteira.', modelVersion: 'gemini-2.0-flash' }),
+        });
+        const batchRes = await suggestBatchTechnicalCaptions({
+            items: [
+                { id: 'f1', data: 'data:image/jpeg;base64,aaa' },
+                { id: 'f2', data: 'data:image/jpeg;base64,bbb' },
+            ],
+            fetchFn: batchFetch,
+        });
+        expect(batchRes).toHaveLength(2);
+        expect(batchRes[0].ok).toBe(true);
+        expect(batchRes[1].requiresApproval).toBe(true);
     });
 
     it('CA-13 Versão/QR: código opaco não contém PII/coordenadas e manifesto gera SHA-256 determinístico', async () => {

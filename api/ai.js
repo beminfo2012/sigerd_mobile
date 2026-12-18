@@ -27,17 +27,35 @@ export default async function handler(request, response) {
         ];
 
         if (action === 'suggest_evidence_caption' && image) {
+            let mimeType = 'image/jpeg';
+            let base64Data = '';
             const match = String(image).match(/^data:([^;]+);base64,(.+)$/);
-            if (!match) {
+            if (match) {
+                mimeType = match[1];
+                base64Data = match[2];
+            } else if (/^https?:\/\//i.test(String(image))) {
+                const imgRes = await fetch(String(image));
+                if (!imgRes.ok) {
+                    return response.status(400).json({ error: 'Não foi possível carregar a imagem remota para análise.' });
+                }
+                mimeType = imgRes.headers.get('content-type') || 'image/jpeg';
+                const arrBuf = await imgRes.arrayBuffer();
+                base64Data = Buffer.from(arrBuf).toString('base64');
+            } else {
                 return response.status(400).json({ error: 'Formato de imagem inválido para sugestão de legenda.' });
             }
-            const mimeType = match[1];
-            const base64Data = match[2];
+
+            const specialistPrompt = [
+                systemPrompt || 'Você é um especialista em Defesa Civil e vistorias técnicas de campo.',
+                context ? `Contexto do registro (apenas terminologia técnica, não invente dados ausentes): ${context}` : '',
+                'Analise exclusivamente o que é visualmente observável nesta imagem específica e redija uma legenda técnica objetiva em português do Brasil.'
+            ].filter(Boolean).join('\n');
+
             for (const modelName of MODELS_TO_TRY) {
                 try {
                     const model = genAI.getGenerativeModel({ model: modelName });
                     const result = await model.generateContent([
-                        systemPrompt || 'Descreva objetivamente os elementos visualmente observáveis nesta fotografia de Defesa Civil, sem diagnosticar riscos.',
+                        specialistPrompt,
                         { inlineData: { mimeType, data: base64Data } },
                     ]);
                     const caption = result.response.text()?.trim();
