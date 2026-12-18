@@ -18,7 +18,7 @@ const MODULE_LABELS = {
     voluntarios: 'Voluntários',
     mci: 'Capacidade Instalada (MCI)',
     contingencia: 'Plano de Contingência',
-    usuarios: 'Usuários (Administração)',
+    usuarios: 'Usuários e Perfis (Administração)',
     orthofotos: 'Orthofotos / Camadas GIS',
     noprer: 'Núcleo Operacional (NOPRER)',
     nortis: 'Módulo NORTIS (Legislação)',
@@ -27,7 +27,13 @@ const MODULE_LABELS = {
     pluviometros: 'Pluviômetros / Monitoramento',
     checklist_saida: 'Checklist de Saída',
     georescue: 'GeoRescue (Mapa Interativo)',
-    alertas: 'Alertas (Cemaden/Sistema)'
+    alertas: 'Alertas (Cemaden/Sistema)',
+    mapa_evidencias: 'Mapa de Evidências Fotográficas',
+    legado: 'Acervo Legado / Ofícios Antigos',
+    historico_anual: 'Histórico Anual',
+    oficios: 'Ofícios e Despachos',
+    refprecos: 'Banco de Preços (RefPreços)',
+    localidades: 'Localidades (Bairros/Logradouros)',
 }
 
 const ACTION_LABELS = {

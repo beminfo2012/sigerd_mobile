@@ -160,7 +160,7 @@ const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP
             label: 'Mapa de Evidências',
             icon: Camera,
             path: '/mapa-evidencias',
-            moduleId: 'vistorias',
+            moduleId: 'mapa_evidencias',
             roles: AGENT_ROLES
         },
         {
@@ -231,6 +231,7 @@ const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP
             label: 'Histórico Anual',
             icon: BarChart3,
             path: '/historico-anual',
+            moduleId: 'historico_anual',
             roles: ['Admin', 'Administrador', 'administrador', 'Coordenador', 'Coordenador de Proteção e Defesa Civil', 'Agente de Defesa Civil', 'Secretário']
         },
         {
@@ -245,9 +246,13 @@ const Sidebar = ({ userProfile, onLogout, AGENT_ROLES, HUMANITARIAN_ROLES, REDAP
         if (item.moduleId && !isModuleEnabled(item.moduleId)) {
             return false;
         }
+        const isAdminRole = userProfile?.role === 'Admin' || userProfile?.role === 'SuperAdmin' || userProfile?.is_super_admin;
+        if (item.moduleId && !isAdminRole && userProfile?.permissions?.[item.moduleId]?.ver === false) {
+            return false;
+        }
         return (
             item.roles.includes(userProfile?.role) ||
-            userProfile?.role === 'Admin' ||
+            isAdminRole ||
             (item.moduleId && userProfile?.permissions?.[item.moduleId]?.ver === true) ||
             item.path === '/menu'
         );

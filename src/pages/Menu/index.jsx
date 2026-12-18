@@ -590,6 +590,7 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                                 </button>
                             )}
 
+                            {(userProfile?.role === 'Admin' || userProfile?.permissions?.mapa_evidencias?.ver !== false) && (
                             <button
                                 onClick={() => navigate('/mapa-evidencias')}
                                 className="w-full p-5 flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700/50"
@@ -604,6 +605,7 @@ const Menu = ({ userProfile, onLogout, setUserProfile, isDarkMode, setIsDarkMode
                                     </div>
                                 </div>
                             </button>
+                            )}
 
                             {isModuleEnabled('georescue') && (
                                 <button

@@ -12,6 +12,8 @@ const getModuleForPath = (pathname) => {
     if (pathname.startsWith('/legado/oficios') || pathname.startsWith('/oficios')) return 'oficios';
     if (pathname.startsWith('/legado')) return 'legado';
     if (pathname.startsWith('/vistorias')) return 'vistorias';
+    if (pathname.startsWith('/mapa-evidencias')) return 'mapa_evidencias';
+    if (pathname.startsWith('/historico-anual')) return 'historico_anual';
     if (pathname.startsWith('/interdicao') || pathname.startsWith('/interdicoes') || pathname.startsWith('/desinterdicao')) return 'interdicoes';
     if (pathname.startsWith('/redap')) return 'redap';
     if (pathname.startsWith('/mrcr')) return 'mrcr';

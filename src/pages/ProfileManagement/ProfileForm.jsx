@@ -66,7 +66,7 @@ const MODULES = [
     },
     {
         id: 'usuarios',
-        label: 'Usuários (Administração)',
+        label: 'Usuários e Perfis (Administração)',
         color: 'fuchsia',
         actions: ['ver', 'criar', 'editar', 'excluir'],
     },
@@ -123,6 +123,42 @@ const MODULES = [
         label: 'Alertas (Cemaden/Sistema)',
         color: 'orange',
         actions: ['ver', 'criar'],
+    },
+    {
+        id: 'mapa_evidencias',
+        label: 'Mapa de Evidências Fotográficas',
+        color: 'blue',
+        actions: ['ver', 'imprimir'],
+    },
+    {
+        id: 'legado',
+        label: 'Acervo Legado / Ofícios Antigos',
+        color: 'amber',
+        actions: ['ver', 'criar', 'editar'],
+    },
+    {
+        id: 'historico_anual',
+        label: 'Histórico Anual',
+        color: 'indigo',
+        actions: ['ver', 'imprimir'],
+    },
+    {
+        id: 'oficios',
+        label: 'Ofícios e Despachos',
+        color: 'violet',
+        actions: ['ver', 'criar', 'editar', 'imprimir'],
+    },
+    {
+        id: 'refprecos',
+        label: 'Banco de Preços (RefPreços)',
+        color: 'emerald',
+        actions: ['ver', 'criar', 'editar', 'aprovar'],
+    },
+    {
+        id: 'localidades',
+        label: 'Localidades (Bairros/Logradouros)',
+        color: 'teal',
+        actions: ['ver', 'criar', 'editar', 'excluir'],
     },
 ]
 
