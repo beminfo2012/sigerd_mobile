@@ -31,6 +31,19 @@
             ]
         },
         {
+            "source": "/version.json",
+            "headers": [
+                {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                },
+                {
+                    "key": "Cache-Control",
+                    "value": "no-store, no-cache, must-revalidate, proxy-revalidate"
+                }
+            ]
+        },
+        {
             "source": "/sw.js",
             "headers": [
                 {
@@ -54,7 +67,7 @@
             "destination": "/api/$1"
         },
         {
-            "source": "/((?!api/).*)",
+            "source": "/((?!api/|assets/|sw\\.js|manifest\\.webmanifest|version\\.json|workbox-|.*\\.png$).*)",
             "destination": "/index.html"
         }
     ],

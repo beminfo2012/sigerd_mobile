@@ -221,6 +221,7 @@ const AppContent = ({
         }
         return (
             <ErrorBoundary>
+                <PWAUpdater />
                 <Login onLogin={handleLogin} />
             </ErrorBoundary>
         )
@@ -848,7 +849,7 @@ const AppContent = ({
                     </main>
 
                     {/* Bottom Navigation - Hide on print, desktop, TV mode and standalone REDAP */}
-                    {!hideMainChrome && (AGENT_ROLES.includes(userProfile?.role) || userProfile?.role === 'Admin' || userProfile?.role === 'Redap_Geral') && (
+                    {!hideMainChrome && (AGENT_ROLES.includes(userProfile?.role) || userProfile?.role === 'Admin' || userProfile?.role === 'Redap_Geral' || userProfile?.role === 'SuperAdmin' || userProfile?.is_super_admin) && (
                         <MobileNavigation activeTab={activeTab} setActiveTab={setActiveTab} />
                     )}
                 </div>

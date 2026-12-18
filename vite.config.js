@@ -2,6 +2,48 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
+import fs from 'fs'
+
+function readAppVersion() {
+  try {
+    const content = fs.readFileSync(path.resolve(__dirname, './src/version.js'), 'utf-8')
+    const match = content.match(/APP_VERSION\s*=\s*['"]([^'"]+)['"]/)
+    return match ? match[1] : '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+}
+
+function versionJsonPlugin() {
+  return {
+    name: 'sigerd-version-json',
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        const payload = JSON.stringify({
+          version: readAppVersion(),
+          builtAt: new Date().toISOString(),
+        })
+        res.setHeader('Content-Type', 'application/json')
+        res.setHeader('Cache-Control', 'no-store')
+        res.end(payload)
+      })
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify(
+          {
+            version: readAppVersion(),
+            builtAt: new Date().toISOString(),
+          },
+          null,
+          2
+        ),
+      })
+    },
+  }
+}
 
 export default defineConfig({
   resolve: {
@@ -12,6 +54,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    versionJsonPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
@@ -20,7 +63,13 @@ export default defineConfig({
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//]
+        navigateFallbackDenylist: [/^\/api\//, /^\/version\.json/],
+        runtimeCaching: [
+          {
+            urlPattern: /\/version\.json/,
+            handler: 'NetworkOnly',
+          },
+        ],
       },
       includeAssets: ['favicon.png', 'apple-touch-icon.png', 'pwa-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
       manifest: {

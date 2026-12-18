@@ -6,7 +6,7 @@ export default function MobileNavigation({ activeTab, setActiveTab }) {
     const { isModuleEnabled } = useTenant();
 
     return (
-        <nav className="md:hidden shrink-0 bg-white flex items-start justify-around pt-[11px] px-[6px] pb-[4px] shadow-[0_-2px_14px_rgba(15,30,70,0.06)] relative z-50">
+        <nav className="md:hidden shrink-0 w-full bg-white flex items-start justify-around pt-[11px] px-[6px] pb-[calc(8px+env(safe-area-inset-bottom))] shadow-[0_-2px_14px_rgba(15,30,70,0.06)] relative z-50">
             <Link 
                 to="/" 
                 className={`flex flex-col items-center gap-[5px] w-[64px] ${activeTab === 'dashboard' ? 'text-blue-mobile' : 'text-[#9aa2b6]'}`} 
