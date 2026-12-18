@@ -341,3 +341,20 @@ body.camera-modal-open .floating-scroll-arrows {
   opacity: 0 !important;
   visibility: hidden !important;
 }
+
+/* Correção de Autofill no Login Mobile (evita fundo amarelo e label ilegível no iOS/Android) */
+.login-dark-input:-webkit-autofill,
+.login-dark-input:-webkit-autofill:hover,
+.login-dark-input:-webkit-autofill:focus,
+.login-dark-input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #1a2854 inset !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #ffffff !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+.login-dark-input:-webkit-autofill + label {
+  top: 9px !important;
+  transform: scale(0.75) !important;
+  color: #ff8a65 !important;
+}

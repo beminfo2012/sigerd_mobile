@@ -943,13 +943,16 @@ function App() {
             if (auth === 'true') {
                 if (navigator.onLine) {
                     try {
-                        const { data: { session } } = await supabase.auth.getSession();
+                        const { data: { session } } = await Promise.race([
+                            supabase.auth.getSession(),
+                            new Promise((_, reject) => setTimeout(() => reject(new Error('getSession timeout')), 3500)),
+                        ]);
                         if (!session || !session.user) {
                             await clearStaleSession();
                             return;
                         }
                     } catch (e) {
-                        console.warn('[Auth] Erro ao verificar sessão:', e);
+                        console.warn('[Auth] Verificação de sessão lenta ou falhou, usando cache local:', e);
                     }
                 }
 
